@@ -38,8 +38,7 @@ jobs:
             exit 1
           }
 
-      # Versions with a fixed result compare it with a .bin file in vocore/, and the
-      # build fails if it is different.
+      # Versions with a fixed result check it, and the build fails if it is different.
       - name: Build U-Boot
         run: |
           option=

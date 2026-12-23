@@ -1,7 +1,15 @@
 # VoCore 1 U-Boot (RT5350, May 30 2014)
 
 The source in this repository builds the U-Boot of the VoCore 1. The
-result is identical to `vocore-uboot-dump.bin`, the dump of the board.
+result is the original U-Boot with one change: in the list of flash chips
+(`drivers/spi_flash.c`), the entry of the S25FL129P was replaced by the 16 MB chip
+W25Q128BV (ID `ef 40 18`).
+
+The entry was replaced instead of adding a new one to keep the change as small as
+possible. The S25FL129P isn't used on this board, and both chips have the same size
+and layout (256 sectors of 64 KB). The list keeps its length, so everything else in
+the binary stays where it was. Only 19 of 196608 bytes differ from the dump of the
+board: 7 for the name, 4 for the chip ID and 8 for the checksums.
 
 ## Building
 
@@ -20,8 +28,9 @@ the U-Boot partition (mtd0).
 - `build-toolchain.sh`: builds the compiler from GNU sources: binutils 2.17 and
   gcc 3.4.2 with one change in `gcse.c` (`hoist_code`, part of gcc since 3.4.5).
   Without this change the binary differs from the original.
-- `build-uboot.sh`: builds U-Boot, pads it to 192 KB and compares it with
-  `vocore-uboot-dump.bin`.
+- `build-uboot.sh`: builds U-Boot, pads it to 192 KB and compares its checksum with
+  the expected one, sha256
+  `27b3dc6f8c919ca9f0c31815bfa96b4dabe6797b1e535faa1852785428361c55`.
 - `config`, `autoconf.h`: the U-Boot configuration.
 - `SHA256SUMS`: checksums of the `.bin` files in this directory. Check them with
   `cd vocore && sha256sum -c SHA256SUMS`.
