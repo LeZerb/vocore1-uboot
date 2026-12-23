@@ -86,10 +86,13 @@ extern ulong uboot_end_data;
 extern ulong uboot_end;
 
 
+/* VoCore: keep the loader quiet */
+#undef debug
+#define debug(fmt,args...)
+
 ulong monitor_flash_len;
 
-const char version_string[] =
-	U_BOOT_VERSION" (" __DATE__ " - " __TIME__ ")";
+const char version_string[] = "U-Boot for VoCore";
 
 extern ulong load_addr; /* Default Load Address */
 
@@ -431,7 +434,6 @@ static int init_func_ram (void)
 #else
 	int board_type = 0;	/* use dummy arg */
 #endif
-	puts ("DRAM:  ");
 
 /*init dram config*/
 #ifdef RALINK_DDR_OPTIMIZATION
@@ -452,7 +454,6 @@ static int init_func_ram (void)
 
 
 	if ((gd->ram_size = initdram (board_type)) > 0) {
-		print_size (gd->ram_size, "\n");
 		return (0);  
 	}
 	puts ("*** failed ***\n");
@@ -463,7 +464,7 @@ static int init_func_ram (void)
 static int display_banner(void)
 {
    
-	printf ("\n\n%s\n\n", version_string);
+	printf ("\n\nU-Boot for VoCore(based on RT5350)");
 	return (0);
 }
 
@@ -728,16 +729,7 @@ void board_init_f(ulong bootflag)
 
 void OperationSelect(void)
 {
-	printf("\nPlease choose the operation: \n");
-	printf("   %d: Load system code to SDRAM via TFTP. \n", SEL_LOAD_LINUX_SDRAM);
-	printf("   %d: Load system code then write to Flash via TFTP. \n", SEL_LOAD_LINUX_WRITE_FLASH);
-	printf("   %d: Boot system code via Flash (default).\n", SEL_BOOT_FLASH);
-	printf("   %d: Entr boot command line interface.\n", SEL_ENTER_CLI);
-	//printf("   %d: Load ucos code to SDRAM via TFTP. \n", SEL_LOAD_UCOS_SDRAM);
-	//printf("   %d: Load Linux filesystem then write to Flash via TFTP. \n", SEL_LOAD_CRAMFS_WRITE_FLASH);
-	printf("   %d: Load Boot Loader code then write to Flash via Serial. \n", SEL_LOAD_BOOT_WRITE_FLASH_BY_SERIAL);
-	//printf("   %d: Load Boot Loader code to SDRAM via TFTP. \n", SEL_LOAD_BOOT_SDRAM);
-	printf("   %d: Load Boot Loader code then write to Flash via TFTP. \n", SEL_LOAD_BOOT_WRITE_FLASH);
+	printf("\nPress 'x' to console...\n");
 }
 
 void filename_copy (uchar *dst, uchar *src, int size)
@@ -1240,9 +1232,6 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		RALINK_REG(RT2880_RSTSTAT_REG)&=~RT2880_WDRST;
 		trigger_hw_reset();
 	}else if(reg & RT2880_SWSYSRST){
-		printf("******************************\n");
-		printf("Software System Reset Occurred\n");
-		printf("******************************\n");
 		RALINK_REG(RT2880_RSTSTAT_REG)|=RT2880_SWSYSRST;
 		RALINK_REG(RT2880_RSTSTAT_REG)&=~RT2880_SWSYSRST;
 		trigger_hw_reset();
@@ -1405,63 +1394,14 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		int reg, boot_from_eeprom=0;
 		reg = RALINK_REG(RT2880_SYSCFG_REG);
 		/* Uboot Version and Configuration*/
-		printf("============================================ \n");
-		printf("Ralink UBoot Version: %s\n", RALINK_LOCAL_VERSION);
-		printf("-------------------------------------------- \n");
-		printf("%s %s %s\n",CHIP_TYPE, CHIP_VERSION, GMAC_MODE);
 		boot_from_eeprom = ((reg>>18) & 0x01);
 		if(boot_from_eeprom){
 		    printf("DRAM_CONF_FROM: EEPROM \n");
 		    printf("DRAM_SIZE: %d Mbits %s\n", DRAM_COMPONENT, DDR_INFO);
 		    printf("DRAM_TOTAL_WIDTH: %d bits\n", DRAM_BUS );
 		    printf("TOTAL_MEMORY_SIZE: %d MBytes\n", DRAM_SIZE);
-		}else{
-		int dram_width, is_ddr2, dram_total_width, total_size;
-		int _x = ((reg >> 12) & 0x7); 
-
-#if defined(RT3352_FPGA_BOARD) || defined (RT3352_ASIC_BOARD)
-		int dram_size = (_x == 6)? 2048 : (_x == 5)? 1024 : (_x == 4)? 512 : (_x == 3)? 256 : (_x == 2)? 128 : \
-				(_x == 1)? 64 : (_x == 0)? 16 : 0; 
-#elif defined (RT5350_FPGA_BOARD) || defined (RT5350_ASIC_BOARD)
-		int dram_size = (_x == 4)? 512 : (_x == 3)? 256 : (_x == 2)? 128 : \
-				(_x == 1)? 64 : (_x == 0)? 16 : 0; 
-#elif defined (RT3883_FPGA_BOARD) || defined (RT3883_ASIC_BOARD)
-		int dram_size = (_x == 6)? 2048 : (_x == 5)? 1024 : (_x == 4)? 512 : \
-				(_x == 3)? 256 : (_x == 2)? 128 : (_x == 1)? 64 : \
-				(_x == 0)? 16 : 0; 
-#endif
-		if(((reg >> 15) & 0x1)){
-		    dram_total_width = 32;
-		}else{
-		    dram_total_width = 16;
 		}
-
-		is_ddr2 = ((reg >> 17) & 0x1);
-		if(is_ddr2){
-		  if((reg >> 10) & 0x1){
-			dram_width = 16;
-		  }else{
-			dram_width = 8;
-		  }
-		}else{
-		  if((reg >> 10) & 0x1){
-			dram_width = 32;
-		  }else{
-			dram_width = 16;
-		  }
-		}
-		total_size = (dram_size*(dram_total_width/dram_width))/8;
-
-		printf("DRAM_CONF_FROM: %s \n", boot_from_eeprom ? "EEPROM":"Boot-Strapping");
-		printf("DRAM_TYPE: %s \n", is_ddr2 ? "DDR2":"SDRAM");
-		printf("DRAM_SIZE: %d Mbits\n", dram_size);
-		printf("DRAM_WIDTH: %d bits\n", dram_width);
-		printf("DRAM_TOTAL_WIDTH: %d bits\n", dram_total_width );
-		printf("TOTAL_MEMORY_SIZE: %d MBytes\n", total_size);
-		}
-		printf("%s\n", FLASH_MSG);
-		printf("%s\n", "Date:" __DATE__ "  Time:" __TIME__ );
-		printf("============================================ \n");
+		printf("\nVersion: %s %s\n", __DATE__, __TIME__);
 	}
 #else
 	SHOW_VER_STR();
@@ -1670,8 +1610,6 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		icache_ways *
 		icache_linesz;
 
-	printf("icache: sets:%d, ways:%d, linesz:%d ,total:%d\n", 
-			icache_sets, icache_ways, icache_linesz, icache_size);
 
 	/*
 	 * Now probe the MIPS32 / MIPS64 data cache.
@@ -1688,8 +1626,6 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		dcache_ways *
 		dcache_linesz;
 
-	printf("dcache: sets:%d, ways:%d, linesz:%d ,total:%d \n", 
-			dcache_sets, dcache_ways, dcache_linesz, dcache_size);
 
 #endif
 
@@ -1744,14 +1680,14 @@ void board_init_r (gd_t *id, ulong dest_addr)
 			if ((my_tmp = tstc()) != 0) {	/* we got a key press	*/
 				timer1 = 0;	/* no more delay	*/
 				BootType = getc();
-				if ((BootType < '0' || BootType > '5') && (BootType != '7') && (BootType != '8') && (BootType != '9'))
+				if (BootType == 'x')
+					BootType = '4';
+				else
 					BootType = '3';
-				printf("\n\rYou choosed %c\n\n", BootType);
 				break;
 			}
 			udelay (10000);
 		}
-		printf ("\b\b\b%2d ", timer1);
 	}
 	putc ('\n');
 
@@ -1759,7 +1695,6 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		char *argv[2];
 		sprintf(addr_str, "0x%X", CFG_KERN_ADDR);
 		argv[1] = &addr_str[0];
-		printf("   \n3: System Boot system code via Flash.\n");
 		do_bootm(cmdtp, 0, 2, argv);
 	}
 	else {
@@ -1897,8 +1832,6 @@ void board_init_r (gd_t *id, ulong dest_addr)
 #endif
 
 		case '4':
-			printf("   \n%d: System Enter Boot Command Line Interface.\n", SEL_ENTER_CLI);
-			printf ("\n%s\n", version_string);
 			/* main_loop() can return to retry autoboot, if so just run it again. */
 			for (;;) {					
 				main_loop ();

@@ -596,7 +596,7 @@ NXTARG:		;
 
 	/* Build new header */
 	hdr->ih_magic = htonl(IH_MAGIC);
-	hdr->ih_time  = htonl(sbuf.st_mtime);
+	hdr->ih_time  = htonl(getenv("BUILD_STAMP") ? 1401454359 : sbuf.st_mtime);
 	hdr->ih_size  = htonl(sbuf.st_size - sizeof(image_header_t));
 	hdr->ih_load  = htonl(addr);
 	hdr->ih_ep    = htonl(ep);

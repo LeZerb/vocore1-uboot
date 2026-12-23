@@ -1,0 +1,79 @@
+# Builds the compiler and the VoCore U-Boot and offers the result as a download
+# on the page of the run. Works with every version that has the vocore directory.
+name: Build U-Boot
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git make gcc gcc-multilib flex bison python3 zlib1g-dev
+
+      - name: Look for the compiler of an earlier run
+        id: compiler
+        uses: actions/cache@v6
+        with:
+          path: ~/vocore-tc
+          key: vocore-tc-ubuntu-24.04-${{ hashFiles('vocore/build-toolchain.sh') }}
+
+      - name: Build the compiler
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: |
+          sh vocore/build-toolchain.sh "$RUNNER_TEMP/tcbuild" "$HOME/vocore-tc" || {
+            tail -n 40 "$RUNNER_TEMP"/tcbuild/*.log
+            exit 1
+          }
+
+      # Versions with a fixed result compare it with a .bin file in vocore/, and the
+      # build fails if it is different.
+      - name: Build U-Boot
+        run: |
+          option=
+          if [ -f vocore/ramversion.py ]; then option=ram; fi
+          sh vocore/build-uboot.sh "$RUNNER_TEMP/build" "$HOME/vocore-tc" $option
+
+      - name: Collect the files
+        id: files
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir flash ram
+          cp build/uboot/uboot-mtd0.bin flash/
+          if [ -f build/uboot/uboot-RAM.bin ]; then
+            cp build/uboot/uboot-RAM.bin ram/
+            (cd ram && sha256sum -- *.bin > SHA256SUMS)
+            echo "ram=yes" >> "$GITHUB_OUTPUT"
+          fi
+          (cd flash && sha256sum -- *.bin > SHA256SUMS)
+          {
+            echo '```'
+            sha256sum flash/*.bin
+            if [ -f ram/SHA256SUMS ]; then sha256sum ram/*.bin; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vocore-uboot-FLASH
+          path: ${{ runner.temp }}/flash
+          if-no-files-found: error
+
+      - if: steps.files.outputs.ram == 'yes'
+        uses: actions/upload-artifact@v7
+        with:
+          name: vocore-uboot-RAM-never-flash
+          path: ${{ runner.temp }}/ram
+          if-no-files-found: error

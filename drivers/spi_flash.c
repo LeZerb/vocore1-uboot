@@ -242,7 +242,6 @@ int spic_init(void)
 
 	spi_wait_nsec = (8 * 1000 / ((mips_bus_feq / 1000 / 1000 / SPICFG_SPICLK_DIV8) )) >> 1 ;
 
-	printf("spi_wait_nsec: %x \n", spi_wait_nsec);
 	return 0;
 }
 
@@ -797,7 +796,6 @@ struct chip_info *chip_prob(void)
 	raspi_read_devid(buf, 5);
 	jedec = (u32)((u32)(buf[1] << 24) | ((u32)buf[2] << 16) | ((u32)buf[3] <<8) | (u32)buf[4]);
 
-	printf("spi device id: %x %x %x %x %x (%x)\n", buf[0], buf[1], buf[2], buf[3], buf[4], jedec);
 
 	// FIXME, assign default as AT25D
 	weight = 0xffffffff;
@@ -806,7 +804,6 @@ struct chip_info *chip_prob(void)
 		info = &chips_data[i];
 		if (info->id == buf[0]) {
 			if (info->jedec_id == jedec) {
-				printf("find flash: %s\n", info->name);
 				return info;
 			}
 
@@ -858,7 +855,6 @@ int raspi_read(char *buf, unsigned int from, int len)
 	int rdlen;
 	//u32 start_time, end_time;
 
-	ra_dbg("%s: from:%x len:%x \n", __func__, from, len);
 
 	/* sanity checks */
 	if (len == 0)
@@ -1269,6 +1265,10 @@ int do_mem_cp(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 	addr = CFG_LOAD_ADDR;
 	count = (unsigned int)NetBootFileXferSize;
+	if(count <= 0) {
+		count = simple_strtoul(argv[1], NULL, 16);
+		printf("current count: %d\n", count);
+	}
 
 	if (!strncmp(argv[0], "cp.linux", 9)) {
 		dest = CFG_KERN_ADDR - CFG_FLASH_BASE;

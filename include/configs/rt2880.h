@@ -75,7 +75,7 @@
 
 #define SERIAL_CLOCK_DIVISOR 16
 
-#define CONFIG_BOOTDELAY	5	/* autoboot after 5 seconds	*/
+#define CONFIG_BOOTDELAY	1	/* autoboot after 1 second	*/
 
 #define CONFIG_BAUDRATE		57600
 
@@ -131,7 +131,7 @@
 #elif defined (RT3883_FPGA_BOARD) || defined (RT3883_ASIC_BOARD) 
 #define	CFG_PROMPT		"RT3883 # "
 #elif defined (RT5350_FPGA_BOARD) || defined (RT5350_ASIC_BOARD) 
-#define	CFG_PROMPT		"RT5350 # "
+#define	CFG_PROMPT		"VoCore> "
 #elif defined (RT6855_FPGA_BOARD) || defined (RT6855_ASIC_BOARD) 
 #define	CFG_PROMPT		"RT6855 # "
 #elif defined (RT63365_FPGA_BOARD) || defined (RT63365_ASIC_BOARD) 
