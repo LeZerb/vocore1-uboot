@@ -22,22 +22,22 @@ fi
 if [ -e "$W/uboot" ]; then echo "$W/uboot already exists, use another WORKDIR"; exit 1; fi
 # safe.directory: also works if the repository belongs to another user, as in WSL
 g() { GIT_OPTIONAL_LOCKS=0 git -c safe.directory='*' -C "$SRC" "$@"; }
-VERSION=; TAG=
+VERSION=
 if [ -e "$SRC/.git" ] && COMMIT=$(g rev-parse --short HEAD); then
 	TAG=$(g describe --tags --exact-match HEAD 2>/dev/null) || TAG=
 	# tags with characters that don't fit into the source are not used
 	case $TAG in *[!A-Za-z0-9._/+-]*) TAG=;; esac
 	VERSION=${TAG:-$COMMIT}
 	CHANGES=$(g status --porcelain --untracked-files=no)
-	if [ -n "$CHANGES" ]; then VERSION=$VERSION-dirty; TAG=; fi
+	if [ -n "$CHANGES" ]; then VERSION=$VERSION-dirty; fi
 fi
-TEXT="LeZerb${VERSION:+ $VERSION}, $(date '+%Y%m%d %H:%M:%S')"
+TEXT="LeZerb${VERSION:+ $VERSION}, "
 mkdir -p "$W/uboot"
 (cd "$SRC" && tar cf - --exclude=./.git --exclude=./vocore .) | (cd "$W/uboot" && tar xf -)
 cd "$W/uboot"
 sh ./mkconfig rt2880 mips ralink_soc rt2880 2>/dev/null
 cp "$HERE/config" .config; cp "$HERE/autoconf.h" autoconf.h
-sed -i "s|^#define BUILD_TEXT .*|#define BUILD_TEXT \"$TEXT\"|" lib_mips/board.c
+sed -i "s|^#define SOURCE_VERSION .*|#define SOURCE_VERSION \"${VERSION:+ $VERSION}\"|" lib_mips/board.c
 PATH=$T:$PATH make -j1 CONFIG_CROSS_COMPILER_PATH="$T" >build.log 2>&1 || { tail -20 build.log; exit 1; }
 # pad to the size of the 192 KB uboot partition, like a dump of /dev/mtd0
 python3 -c "d=open('uboot.img','rb').read(); assert len(d)<=196608; open('uboot-mtd0.bin','wb').write(d.ljust(196608,b'\xff'))"
@@ -47,11 +47,6 @@ fi
 if [ -n "$RAM" ]; then
 	python3 "$HERE/ramversion.py" uboot.img uboot-RAM.bin
 fi
-echo "Version: $TEXT"
-# The original build date had room for 31 characters. A longer text works, but it moves
-# the data behind it, so that much more than the text differs from the previous release.
-if [ -n "$TAG" ] && [ ${#TEXT} -gt 31 ]; then
-	echo "${GITHUB_ACTIONS:+::warning::}The tag $TAG has more than 5 characters. U-Boot works, but its data moves."
-fi
+echo "Version: ${TEXT%, }"
 ls -l "$W"/uboot/uboot-*.bin
 sha256sum "$W"/uboot/uboot-*.bin

@@ -94,9 +94,9 @@ ulong monitor_flash_len;
 
 const char version_string[] = "U-Boot for VoCore";
 /* vocore/README.md uses the name to tell this version from the original one */
-/* vocore/build-uboot.sh changes this in its copy to "LeZerb TAG, YYYYMMDD HH:MM:SS" */
-#define BUILD_TEXT "LeZerb, " __DATE__ " " __TIME__
-const char build_date[] = BUILD_TEXT;
+/* vocore/build-uboot.sh puts the tag or the commit here in its copy, such as " 1.0.0" */
+#define SOURCE_VERSION ""
+const char build_date[] = "LeZerb" SOURCE_VERSION ", " __DATE__ " " __TIME__;
 /* vocore/ramversion.py replaces this text in uboot-RAM.bin */
 const char build_kind[] = "flash version";
 

@@ -103,23 +103,6 @@ The results are in `/tmp/ubuild/uboot/`:
 The build date is part of the binary, so every build has another checksum, even
 if the source is the same.
 
-`build-uboot.sh` asks git which version it builds. The command `version` then shows it with
-the build date, `LeZerb 1.0.0, YYYYMMDD HH:MM:SS`:
-
-| Source | Example |
-|---|---|
-| commit with a tag | `LeZerb 1.0.0` |
-| commit without a tag | `LeZerb 7a7ecd5` (the short id, as in `git log --oneline`) |
-| files changed since the commit | `LeZerb 7a7ecd5-dirty` or `LeZerb 1.0.0-dirty` |
-| no git repository, such as an unpacked ZIP file | `LeZerb` |
-
-New files that git doesn't know yet don't count as a change.
-
-**Tags with up to 5 characters, such as `1.0.0`, are best.** The text then fits into the
-space of the original build date, and two releases with the same code only differ in this
-text and the header. A longer tag, such as `v1.0.0` or `1.0.10`, works too, but the data
-behind the text moves. The build prints a warning then.
-
 ### Builds on GitHub
 
 GitHub builds U-Boot after every push to a branch. The files are at the bottom of the page
@@ -180,8 +163,6 @@ To check which one is running, type `version`. The end of the line tells it:
 
     Version: LeZerb <tag or commit>, <build date>, RAM version
     Version: LeZerb <tag or commit>, <build date>, flash version
-
-[Building](#building) explains `<tag or commit>`.
 
 The commands in the RAM version are real: `erase`, `cp.linux`, `cp.uboot` and
 `saveenv` change the flash. [RAMTEST.md](RAMTEST.md) is a checklist of what to test
