@@ -574,6 +574,12 @@ int rt2880_mdio_access(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		}
 #endif	
 	}
+	else {
+		/* the help is too long for the buffer of printf */
+		printf ("Usage:\n%s\n", cmdtp->usage);
+		puts (cmdtp->help);
+		return 1;
+	}
 	return 0;
 }
 

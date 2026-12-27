@@ -211,7 +211,6 @@ int do_mem_nm ( cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 int do_mem_mw ( cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
-#ifdef kaiker
 	ulong	addr, writeval, count;
 	int	size;
 
@@ -250,7 +249,6 @@ int do_mem_mw ( cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 			*((u_char *)addr) = (u_char)writeval;
 		addr += size;
 	}
-	#endif
 	return 0;
 }
 

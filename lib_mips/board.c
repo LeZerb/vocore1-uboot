@@ -2045,6 +2045,11 @@ int do_rw_rf(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 	int write, reg, data;
 
+	if (argc < 2) {
+		printf ("Usage:\n%s\n", cmdtp->usage);
+		return 1;
+	}
+
 	if ((argv[1][0] == 'r' || argv[1][0] == 'R') && (argc == 3)) {
 		write = 0;
 		reg = (int)simple_strtoul(argv[2], NULL, 10);
