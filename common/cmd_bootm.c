@@ -507,6 +507,7 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 			return 0;
 		}
 		appl = (int (*)(int, char *[]))ntohl(hdr->ih_ep);
+		flush_cache (ntohl(hdr->ih_load), len);
 		(*appl)(argc-1, &argv[1]);
 		return 0;
 	case IH_TYPE_KERNEL:
@@ -523,6 +524,7 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		return 1;
 	}
 	SHOW_BOOT_PROGRESS (8);
+	flush_cache (ntohl(hdr->ih_load), len);
 
 	switch (hdr->ih_os) {
 	default:			/* handled by (original) Linux case */

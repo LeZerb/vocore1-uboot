@@ -24,6 +24,8 @@
 #include <common.h>
 #include <command.h>
 #include <asm/mipsregs.h>
+#include <asm/addrspace.h>
+#include <asm/cacheops.h>
 #include <rt_mmap.h>
 
 
@@ -45,9 +47,25 @@ int do_reset(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	return 1;
 }
 #endif
+/*
+ * Writes everything in the data cache back to the RAM and empties both caches.
+ * Needed before loaded or copied code is started: the CPU fetches it from the RAM,
+ * and a U-Boot that starts drops the data cache without writing it back.
+ * The caches are flushed as a whole, start_addr and size don't matter.
+ */
+#define CACHE_FLUSH_SIZE	(32*1024)	/* RT5350: 32 KB for code, 16 KB for data */
+
 void flush_cache (ulong start_addr, ulong size)
 {
+	ulong addr;
 
+	for (addr = K0BASE; addr < K0BASE + CACHE_FLUSH_SIZE; addr += CFG_CACHELINE_SIZE)
+		asm volatile (".set push\n\t.set mips3\n\tcache %0, 0(%1)\n\t.set pop"
+			: : "i" (Index_Writeback_Inv_D), "r" (addr));
+	asm volatile (".set push\n\t.set mips3\n\tsync\n\t.set pop");
+	for (addr = K0BASE; addr < K0BASE + CACHE_FLUSH_SIZE; addr += CFG_CACHELINE_SIZE)
+		asm volatile (".set push\n\t.set mips3\n\tcache %0, 0(%1)\n\t.set pop"
+			: : "i" (Index_Invalidate_I), "r" (addr));
 }
 #ifdef RT2880_U_BOOT_CMD_OPEN
 

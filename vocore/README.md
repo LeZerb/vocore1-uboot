@@ -45,6 +45,8 @@ The rest of this README is about the new U-Boot.
 - `cp.linux` and `cp.uboot` check that the size fits into the partition. With a size that
   was too big, `cp.uboot` of the original could also damage the settings and the WiFi
   calibration.
+- `bootm` writes the data cache back before it starts a program or Linux. The original
+  didn't, so a program loaded to the default address could hang at its start.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
 - If Linux can't be started (for example `Bad Magic Number`), the console opens. The
@@ -239,8 +241,6 @@ start: Linux is always started from 0xBC050000.
   memory.
 - An unknown flash chip is treated like the entry with the most similar ID of the
   same manufacturer. If there is none, the first entry (4 MB) is used.
-- `bootm` doesn't write the data cache back before it starts a program. A program that was
-  loaded to the default address, such as another U-Boot, can hang at its start.
 
 ## Flash layout
 
