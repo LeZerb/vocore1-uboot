@@ -56,6 +56,7 @@ The rest of this README is about the new U-Boot.
 - `mw` works. It did nothing in the original.
 - `rf` and `mdio` without parameters print their help.
 - `erase all`, `mdio.anon` and `mdio.anoff` were removed.
+- The unused default settings of another board (`u_b`, `u_fs` and others) were removed.
 - `version` shows who built this U-Boot and when.
 
 ## Building
@@ -210,14 +211,18 @@ limits:
 Images with their own loader (lzma-loader) still work. The same limits apply to images
 that are started from RAM with `loadb` and `bootm`.
 
-## Default environment variables that should be removed
+## Old environment variables that should be removed
 
-As long as no settings have been saved, U-Boot uses its built-in ones. Several
-are leftovers from another board. In this U-Boot they do nothing useful,
-because they need commands that don't exist here (`run`, `protect`, `cp.b`) or
-addresses outside the RAM. `u_b` and `u_fs` are meant to erase and rewrite the
-boot loader and file system of that other board, so it is safer to get rid of
-them:
+This version only has these built-in settings: `bootdelay`, `baudrate`, `ethaddr`,
+`ipaddr` and `serverip`. They are used as long as no settings have been saved.
+
+If `saveenv` was used in the old U-Boot, its settings are still in the flash and are used
+by this version too. They include leftovers from another board, which do nothing useful
+here because they need commands that don't exist (`run`, `protect`, `cp.b`) or addresses
+outside the RAM. `u_b` and `u_fs` are meant to erase and rewrite the boot loader and file
+system of that other board, so it is safer to get rid of them.
+
+`printenv` shows whether the variables are there. If so:
 
     setenv u_b
     setenv u_fs
@@ -230,6 +235,7 @@ them:
     setenv ramargs
     setenv addip
     setenv addmisc
+    setenv bootcmd
     saveenv
 
 `setenv NAME` without a value deletes a variable. `bootcmd` is not used at

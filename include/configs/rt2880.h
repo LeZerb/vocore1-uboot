@@ -89,28 +89,8 @@
 
 #undef	CONFIG_BOOTARGS
 
-#define	CONFIG_EXTRA_ENV_SETTINGS					\
-	"ramargs=setenv bootargs root=/dev/ram rw\0"			\
-	"addip=setenv bootargs $(bootargs) "				\
-		"ip=$(ipaddr):$(serverip):$(gatewayip):$(netmask)"	\
-		":$(hostname):$(netdev):off\0"				\
-	"addmisc=setenv bootargs $(bootargs) "				\
-		"console=ttyS0,$(baudrate) "				\
-		"ethaddr=$(ethaddr) "					\
-		"panic=1\0"						\
-	"flash_self=run ramargs addip addmisc;"				\
-		"bootm $(kernel_addr) $(ramdisk_addr)\0"		\
-	"kernel_addr=BFC40000\0"					\
-	"u-boot=u-boot.bin\0"				\
-	"load=tftp 8A100000 $(u-boot)\0"				\
-	"u_b=protect off 1:0-1;era 1:0-1;"				\
-		"cp.b 8A100000 BC400000 $(filesize)\0"			\
-	"loadfs=tftp 8A100000 root.cramfs\0"				\
-	"u_fs=era bc540000 bc83ffff;"				\
-		"cp.b 8A100000 BC540000 $(filesize)\0"			\
-	"test_tftp=tftp 8A100000 root.cramfs;run test_tftp\0"				\
-	""
-#define CONFIG_BOOTCOMMAND	"tftp" //"run flash_self"
+/* No CONFIG_EXTRA_ENV_SETTINGS and no CONFIG_BOOTCOMMAND: Linux is always started
+   from the flash, and the old settings were for another board. */
 
 
 #include <cmd_confdefs.h>
