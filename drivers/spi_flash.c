@@ -1258,15 +1258,42 @@ int raspi_erase_write(char *buf, unsigned int offs, int count)
 
 extern ulong NetBootFileXferSize;
 
+/* size of the linux partition: from behind the factory partition to the end of
+   the detected chip */
+unsigned int raspi_linux_size(void)
+{
+	return spi_chip_info->sector_size * spi_chip_info->n_sectors
+		- (CFG_KERN_ADDR - CFG_FLASH_BASE);
+}
+
 int do_mem_cp(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
-	unsigned int addr, dest;
-	unsigned int count;
+	unsigned int dest, max;
+	unsigned long count;
+	char *name;
 
-	addr = CFG_LOAD_ADDR;
+	if (!strncmp(argv[0], "cp.linux", 9)) {
+		name = "linux";
+		dest = CFG_KERN_ADDR - CFG_FLASH_BASE;
+		max = raspi_linux_size();
+	}
+	else if (!strncmp(argv[0], "cp.uboot", 9)) {
+		name = "uboot";
+		dest = 0;
+		max = CFG_BOOTLOADER_SIZE;
+	}
+	else {
+		printf ("Usage:\n%s\n", cmdtp->usage);
+		return 1;
+	}
+
 	/* a typed size comes first, then the size of the last loadb or tftpboot */
-	if (argc > 1)
-		count = simple_strtoul(argv[1], NULL, 16);
+	if (argc > 1) {
+		if (!parse_ulong(argv[1], 16, &count)) {
+			printf("%s is not a hex number. Nothing written!\n", argv[1]);
+			return 1;
+		}
+	}
 	else
 		count = NetBootFileXferSize;
 
@@ -1274,29 +1301,23 @@ int do_mem_cp(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		printf("No size: load a file or type the size in hex. Nothing written!\n");
 		return 1;
 	}
-
-	if (!strncmp(argv[0], "cp.linux", 9)) {
-		dest = CFG_KERN_ADDR - CFG_FLASH_BASE;
-		printf("\n Copy linux image[%d byte] to SPI Flash[0x%08X].... \n", count, dest);
-	}
-	else if (!strncmp(argv[0], "cp.uboot", 9)) {
-		dest = 0;
-		printf("\n Copy uboot[%d byte] to SPI Flash[0x%08X].... \n", count, dest);
-	}
-	else {
-		printf ("Usage:\n%s\n", cmdtp->usage);
+	if (count > max) {
+		printf("Too big: 0x%lX (%lu) byte, but the %s partition only has 0x%X (%u) byte. "
+			"Nothing written!\n", count, count, name, max, max);
 		return 1;
 	}
-	
-	raspi_write((char *)addr, dest, count);
+
+	printf("\n Copy %s image[%lu byte] to SPI Flash[0x%08X].... \n", name, count, dest);
+	raspi_write((char *)load_addr, dest, count);	/* set by loadb and tftpboot */
 	return 0;
 }
 
 U_BOOT_CMD(
 	cp,	2,	1,	do_mem_cp,
-	"cp      - memory copy\n",
-	"\ncp.uboot\n    - copy uboot block\n"
-	"cp.linux\n    - copy linux kernel block\n"
+	"cp      - write loaded image to flash: cp.linux [size], cp.uboot [size]\n",
+	"\ncp.linux [size]\n    - write the loaded image to the linux partition\n"
+	"cp.uboot [size]\n    - write the loaded image to the uboot partition\n"
+	"    size in hex, default: size of the last loaded file\n"
 );
 
 int do_flerase (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])

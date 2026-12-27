@@ -40,7 +40,11 @@ The rest of this README is about the new U-Boot.
 - The 16 MB flash chip W25Q128BV is recognized. Its entry replaces the one of the S25FL129P,
   which isn't used on this board.
 - `cp.linux` and `cp.uboot` use the size you type, or the size of the file loaded
-  last. The original could use a random value from the RAM instead.
+  last. The original could use a random value from the RAM instead. They write the file
+  from the address it was loaded to, and refuse a size that isn't a number.
+- `cp.linux` and `cp.uboot` check that the size fits into the partition. With a size that
+  was too big, `cp.uboot` of the original could also damage the settings and the WiFi
+  calibration.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
 - If Linux can't be started (for example `Bad Magic Number`), the console opens. The
@@ -114,9 +118,8 @@ Make a backup of the U-Boot and factory partitions first, from Linux
    If one of them is missing or different, don't erase anything. Start again with step 1.
 
 4. Erase and write. `cp.uboot` uses the size of the loaded file and must report
-   `196608 byte`. It doesn't check whether the size fits: a bigger file, such as a Linux
-   image, would also overwrite the settings and the WiFi calibration. So don't skip
-   steps 1 to 3.
+   `196608 byte`. If a bigger file was loaded, such as a Linux image, it refuses
+   with `Too big`. It can't recognize other wrong files, so don't skip steps 1 to 3.
 
        erase uboot
        cp.uboot
@@ -137,6 +140,10 @@ If a line in step 6 is missing or different, or if step 4 goes wrong, **don't re
 don't switch off**. U-Boot is still running from RAM, and the image is still loaded.
 Repeat steps 4 to 6.
 
+If `cp.uboot` refuses the file after `erase uboot`, the flash is empty. **Don't
+restart and don't switch off here either.** Load `uboot-mtd0.bin`, check it as in steps 2
+and 3, run `cp.uboot` again and continue with step 5.
+
 ## Writing a Linux image
 
 `erase linux` erases everything from 0x50000 to the end, including the saved
@@ -149,11 +156,12 @@ settings of the installed firmware. On a 16 MB flash module it must report
     bootm 0xBC050000
 
 - `cp.linux` without a size uses the size of the file loaded last. `cp.linux SIZE`
-  uses SIZE, a hexadecimal number with or without `0x`. U-Boot doesn't check it for typos:
-  it uses the digits before the first wrong character.
-- A size that doesn't fit into the flash is refused without an error message. The only sign
-  is that no dots appear after the `raspi_write` line.
-- Both always write from 80100000, the default address of `loadb`.
+  uses SIZE, a hexadecimal number with or without `0x`. If it contains anything else,
+  such as a typo, nothing is written.
+- If the size is bigger than the partition, `cp.linux` and `cp.uboot` print
+  `Too big` with the size and the limit, and write nothing. The limit of `cp.uboot`
+  is 0x30000. The limit of `cp.linux` is the size of the detected chip minus
+  0x50000.
 - Without any size they print `No size` and write nothing.
 
 ## `loadb [address]`

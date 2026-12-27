@@ -48,6 +48,28 @@ unsigned long simple_strtoul(const char *cp,char **endp,unsigned int base)
 	return result;
 }
 
+/* Like simple_strtoul() for base 10 or 16, but the whole text must be a number
+   that fits. Hex numbers can start with 0x or 0X. Returns 0 if it isn't one. */
+int parse_ulong(const char *cp,unsigned int base,unsigned long *result)
+{
+	unsigned long value = 0, digit;
+
+	if (base == 16 && cp[0] == '0' && (cp[1] == 'x' || cp[1] == 'X'))
+		cp += 2;
+	if (!*cp)
+		return 0;
+	for (; *cp; cp++) {
+		if (!isxdigit(*cp))
+			return 0;
+		digit = isdigit(*cp) ? *cp-'0' : toupper(*cp)-'A'+10;
+		if (digit >= base || value > (~0UL - digit) / base)
+			return 0;
+		value = value*base + digit;
+	}
+	*result = value;
+	return 1;
+}
+
 long simple_strtol(const char *cp,char **endp,unsigned int base)
 {
 	if(*cp=='-')
