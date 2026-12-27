@@ -46,6 +46,7 @@ int do_go (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 	addr = simple_strtoul(argv[1], NULL, 16);
 
+	printf ("## The started program may use another baud rate than this console\n");
 	printf ("## Starting application at 0x%08lX ...\n", addr);
 
 	/*

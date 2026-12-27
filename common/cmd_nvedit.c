@@ -83,13 +83,6 @@ extern void env_crc_update (void);
 
 static int envmatch (uchar *, int);
 
-/*
- * Table with supported baudrates (defined in config_xyz.h)
- */
-static const unsigned long baudrate_table[] = CFG_BAUDRATE_TABLE;
-#define	N_BAUDRATES (sizeof(baudrate_table) / sizeof(baudrate_table[0]))
-
-
 /************************************************************************
  * Command interface: print one or all environment variables
  */
@@ -225,37 +218,6 @@ int _do_setenv (int flag, int argc, char *argv[])
 			if (serial_assign (argv[2]) < 0)
 				return 1;
 #endif
-		}
-
-		/*
-		 * Switch to new baudrate if new baudrate is supported
-		 */
-		if (strcmp(argv[1],"baudrate") == 0) {
-			int baudrate = simple_strtoul(argv[2], NULL, 10);
-			int i;
-			for (i=0; i<N_BAUDRATES; ++i) {
-				if (baudrate == baudrate_table[i])
-					break;
-			}
-			if (i == N_BAUDRATES) {
-				printf ("## Baudrate %d bps not supported\n",
-					baudrate);
-				return 1;
-			}
-			printf ("## Switch baudrate to %d bps and press ENTER ...\n",
-				baudrate);
-			udelay(50000);
-			gd->baudrate = baudrate;
-#ifdef CONFIG_PPC
-			gd->bd->bi_baudrate = baudrate;
-#endif
-
-			serial_setbrg ();
-			udelay(50000);
-			for (;;) {
-				if (getc() == '\r')
-				      break;
-			}
 		}
 
 		if (*++nxt == '\0') {

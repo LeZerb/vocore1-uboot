@@ -421,9 +421,17 @@ write_record (char *buf)
 #define CAPAS_ATTR      8
 
 extern unsigned int raspi_linux_size (void);
+extern int serial_speed_ok (unsigned int baud);
+extern void serial_set_speed (unsigned int baud);
 
-/* How long loadb waits for the start of the transfer, in seconds */
+/* Keep it in line with serial_divisor() in board/rt2880/serial.c. */
+#define LOADB_SPEEDS "57600, 115200, 125000, 230400, 250000, 500000"
+
+/* How long U-Boot waits for ENTER at a new speed, and loadb for the start of the
+   transfer, in seconds */
 #define LOADB_WAIT 20
+/* seconds to switch the terminal, before the console goes back to the old speed */
+#define SPEED_BACK_WAIT 5
 
 /* U-Boot itself is at the end of the RAM. It uses about 760 KB with the stack. */
 #define LOADB_RESERVED  0x200000
@@ -441,6 +449,7 @@ static int k_recv(void);
 static ulong k_max_size;	/* number of bytes the current transfer may store */
 static int k_too_big;		/* the current packet goes beyond that */
 static int k_started;		/* the transfer has started, see k_recv() */
+static int k_new_speed;		/* loadb has changed the speed, it isn't proven yet */
 static int k_timeout;		/* no valid packet in time */
 /* results of k_recv() if there is no complete file */
 #define K_TOO_BIG	-1
@@ -485,6 +494,62 @@ static int wait_getc (void)
 	}
 }
 
+/* returns 1 for ENTER, 0 when the time is over, -1 for Ctrl+C */
+static int wait_enter (void)
+{
+	int c;
+
+	wait_limit (LOADB_WAIT);
+	for (;;) {
+		c = wait_getc ();
+		if (c == '\r' || c == '\n')
+			return 1;
+		if (c < 0)
+			return 0;
+		if (c == ETX_CHAR)
+			return -1;
+	}
+}
+
+/* Every start of U-Boot and Linux uses CONFIG_BAUDRATE. Called by bootm and reset
+   before they leave this U-Boot, does nothing if loadb hasn't changed the speed. */
+void console_default_speed (void)
+{
+	DECLARE_GLOBAL_DATA_PTR;
+
+	if (gd->baudrate == CONFIG_BAUDRATE)
+		return;
+	printf ("\n## The next start uses %d bps. Switch the terminal to it and press "
+		"ENTER.\n## Without ENTER it goes on in %d seconds ...\n",
+		CONFIG_BAUDRATE, LOADB_WAIT);
+	udelay (50000);
+	serial_setbrg ();
+	gd->baudrate = CONFIG_BAUDRATE;
+	udelay (50000);
+	while (wait_enter () < 0)
+		;			/* no Ctrl+C here */
+}
+
+/* Goes back to the speed before loadb. It says so at the current speed first, in
+   case the terminal can still read it, and leaves time to switch the terminal.
+   Then it says so again at the old speed. */
+static void loadb_speed_back (uint baud, char *reason)
+{
+	DECLARE_GLOBAL_DATA_PTR;
+
+	printf ("\n## %s, nothing loaded.\n"
+		"## Switch the terminal back to %u bps within %d seconds ...\n",
+		reason, baud, SPEED_BACK_WAIT);
+	udelay (SPEED_BACK_WAIT * 1000000);
+	serial_set_speed (baud);
+	gd->baudrate = baud;
+	udelay (50000);
+	while (tstc ())
+		(void) getc ();
+	printf ("\n## %s, nothing loaded. The console is at %u bps again.\n",
+		reason, baud);
+}
+
 int do_load_serial_bin (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 
@@ -496,17 +561,34 @@ int do_load_serial_bin (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	ulong last = limit - CFG_BOOTLOADER_SIZE;
 	ulong addr;
 	ulong value;
-	int rcode = 0;
+	int have_speed = 0, have_addr = 0;
+	int i, rcode = 0;
+	uint old_baud = gd->baudrate;
+	uint baud = gd->baudrate;	/* a speed stays until the next one or a reset */
 
-	if (argc > 1) {
-		if (!parse_ulong (argv[1], 16, &value)
-				|| value < LOADB_MIN_ADDR || value > last) {
-			printf ("## ERROR: %s is not a possible address, nothing loaded.\n"
-				"   address: 0x%08X to 0x%08lX (hex)\n",
-				argv[1], LOADB_MIN_ADDR, last);
+	/* No speed is a valid address in hex and no address is a valid speed in
+	   decimal, so the order doesn't matter. The second parameter can only be
+	   what the first one wasn't. */
+	for (i = 1; i < argc; ++i) {
+		if (!have_speed && parse_ulong (argv[i], 10, &value)
+				&& serial_speed_ok (value)) {
+			baud = value;
+			have_speed = 1;
+		} else if (!have_addr && parse_ulong (argv[i], 16, &value)
+				&& value >= LOADB_MIN_ADDR && value <= last) {
+			offset = value;
+			have_addr = 1;
+		} else {
+			printf ("## ERROR: %s is not a possible %s, nothing loaded.\n",
+				argv[i], have_speed ? "address" :
+				have_addr ? "speed" : "address or speed");
+			if (!have_addr)
+				printf ("   address: 0x%08X to 0x%08lX (hex)\n",
+					LOADB_MIN_ADDR, last);
+			if (!have_speed)
+				printf ("   speed: " LOADB_SPEEDS "\n");
 			return 1;
 		}
-		offset = value;
 	}
 
 	/* a failed transfer must not leave the size of an older one behind */
@@ -518,14 +600,37 @@ int do_load_serial_bin (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	if (k_max_size > raspi_linux_size ())
 		k_max_size = raspi_linux_size ();
 
+	k_new_speed = baud != old_baud;
+	if (k_new_speed) {
+		printf ("## Switch the terminal to %u bps and press ENTER "
+			"within %d seconds (Ctrl+C: abort) ...\n",
+			baud, LOADB_WAIT);
+		udelay (50000);
+		serial_set_speed (baud);
+		udelay (50000);
+		gd->baudrate = baud;
+		i = wait_enter ();
+		if (i <= 0) {
+			loadb_speed_back (old_baud, i ? "Aborted" : "No ENTER");
+			return 1;
+		}
+	}
+
 	printf ("## Ready for binary (kermit) download "
-		"to 0x%08lX at %d bps, max. %lu bytes\n",
-		offset, CONFIG_BAUDRATE, k_max_size);
+		"to 0x%08lX at %u bps, max. %lu bytes\n",
+		offset, baud, k_max_size);
+	if (k_new_speed)
+		printf ("## Without a transfer the console goes back to %u bps.\n",
+			old_baud);
 	printf ("## Start the transfer within %d seconds (Ctrl+C: abort) ...\n",
 		LOADB_WAIT);
 	addr = load_serial_bin (offset);
 
-	if (addr == ~0 && k_error != K_TOO_BIG) {
+	if (addr == ~0 && k_new_speed) {
+		loadb_speed_back (old_baud, k_error == K_NO_START ?
+			"No transfer in time" : "Aborted");
+		rcode = 1;
+	} else if (addr == ~0 && k_error != K_TOO_BIG) {
 		if (k_error == K_NO_START)
 			printf ("\n## No transfer within %d seconds, nothing loaded\n",
 				LOADB_WAIT);
@@ -936,6 +1041,7 @@ static int k_recv (void)
 	int done;
 	int length;
 	int n, last_n;
+	int first_n = -1;		/* number of the first valid packet */
 	int z = 0;
 	int len_lo, len_hi;
 	static char attr[96];
@@ -1108,10 +1214,17 @@ START:
 			++z;
 			continue;
 		}
-		/* started, from now on it can take as long as it wants */
-		k_started = 1;
-		wait_limited = 0;
-
+		/* The first valid packet shows that receiving works. The sender only goes
+		   on to the next one when it has read the answer, so that one shows that
+		   sending works too. A new speed needs both before it is kept. */
+		if (first_n < 0)
+			first_n = n;
+		if (!k_new_speed || n == ((first_n + 1) & 0x3f)) {
+			/* started, from now on it can take as long as it wants */
+			k_new_speed = 0;
+			k_started = 1;
+			wait_limited = 0;
+		}
 		if (k_state == SEND_TYPE) {
 			/* crack the protocol parms, build an appropriate ack packet */
 			handle_send_packet (n);
@@ -1182,11 +1295,15 @@ U_BOOT_CMD(
 
 #if (CONFIG_COMMANDS & CFG_CMD_LOADB)
 U_BOOT_CMD(
-	loadb, 2, 0,	do_load_serial_bin,
+	loadb, 3, 0,	do_load_serial_bin,
 	"loadb   - load binary file over serial line (kermit mode)\n",
-	"[ address ]\n"
-	"    - load binary file over serial line\n"
+	"[ address ] [ speed ]\n"
+	"    - load binary file over serial line, for example: loadb 230400\n"
 	"    - address: hex, default 80100000, possible 80001000 to 81DD0000\n"
+	"    - speed: stays until a reset or the next loadb with a speed, possible\n"
+	"      " LOADB_SPEEDS "\n"
+	"      without a transfer, loadb goes back to the speed from before\n"
+	"    - each one can be left out, the order doesn't matter\n"
 	"    - the transfer must start within 20 seconds\n"
 	"    - the file must fit into the linux partition of the flash, and into the\n"
 	"      RAM before the last 2 MiB, which are for U-Boot\n"

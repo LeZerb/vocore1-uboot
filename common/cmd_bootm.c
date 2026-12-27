@@ -507,6 +507,7 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 			return 0;
 		}
 		appl = (int (*)(int, char *[]))ntohl(hdr->ih_ep);
+		console_default_speed();
 		flush_cache (ntohl(hdr->ih_load), len);
 		(*appl)(argc-1, &argv[1]);
 		return 0;
@@ -524,6 +525,7 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		return 1;
 	}
 	SHOW_BOOT_PROGRESS (8);
+	console_default_speed();
 	flush_cache (ntohl(hdr->ih_load), len);
 
 	switch (hdr->ih_os) {

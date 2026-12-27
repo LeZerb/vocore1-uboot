@@ -47,6 +47,10 @@ The rest of this README is about the new U-Boot.
   calibration.
 - `loadb` stops a transfer that is bigger than the Linux partition, and aborts if no
   transfer starts within 20 seconds. It refuses addresses that can't work.
+- `loadb` can run at up to 500000 bps. It tells address and speed apart by itself. The
+  console stays at the new speed until a reset or another speed. If the speed doesn't work,
+  it goes back.
+- The console always starts at 57600. The `baudrate` setting was removed.
 - `bootm` writes the data cache back before it starts a program or Linux. The original
   didn't, so a program loaded to the default address could hang at its start.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
@@ -90,9 +94,12 @@ if the source is the same.
 
 # Using this U-Boot
 
-Console: 57600 baud, 8N1. Press `x` right after power-on. Numbers in commands are
-hexadecimal, with or without `0x`. Exceptions are `bootdelay` (seconds) and the register
-numbers of `rf` and `mdio`.
+Console: it always starts with 57600 baud, 8N1. There is no setting for it any more, and
+a saved `baudrate` variable is ignored. Only `loadb` can
+[change the speed](#higher-speed), until the next reset. Press `x` right after
+power-on. Numbers in commands are hexadecimal, with or without `0x`. Exceptions are
+`bootdelay` (seconds), the speed of `loadb` and the register numbers of `rf` and
+`mdio`.
 
 <a id="updating"></a>
 
@@ -173,18 +180,26 @@ settings of the installed firmware. On a 16 MB flash module it must report
   0x50000.
 - Without any size they print `No size` and write nothing.
 
-## `loadb [address]`
+## `loadb [address] [speed]`
 
-`loadb` receives a file with Kermit. The address is hexadecimal, from 80001000 to 81DD0000.
-Without it, the file goes to 80100000, which is right for `cp.linux`, `cp.uboot` and `bootm`.
+- **address**: hexadecimal, from 80001000 to 81DD0000. Without it, the file goes to
+  80100000, which is right for `cp.linux`, `cp.uboot` and `bootm`.
+- **speed**: one of the speeds listed below. Without it, the speed doesn't change.
 
-`loadb` waits 20 seconds for the start of the transfer. Then it aborts, and
+U-Boot recognizes by the value which one is the address and which one is the speed. So
+each of them can be left out, and the order doesn't matter:
+
+    loadb 230400
+    loadb 81000000
+    loadb 81000000 230400
+
+`loadb` waits 20 seconds for the start of the transfer, at every speed. Then it aborts, and
 you can type it again. A transfer that has started has no time limit. Ctrl+C aborts
 `loadb` at any time while it waits. After an aborted transfer, `cp.linux` and `cp.uboot`
 write nothing until you load a file or type a size.
 
-Anything that isn't a possible address is refused at once, before anything is loaded.
-`setenv baudrate` doesn't change the speed, the console stays at 57600.
+Anything that is neither a possible address nor a possible speed is refused at once,
+before anything is switched or loaded. So are two addresses or two speeds.
 
 The last 2 MiB of the RAM, from 0x81E00000, are kept free for U-Boot, which uses about
 760 KB of them. The highest address leaves room for a whole U-Boot image (192 KB) before
@@ -211,6 +226,74 @@ sender to stop and prints `FILE TOO BIG, TRANSFER ABORTED!`. The stored size is 
   always the case, a higher address can have a lower limit.
 - If Tera Term stays at 0 bytes, the packet with the file size was damaged. Cancel
   in Tera Term, press Ctrl+C and start again.
+
+### Higher speed
+
+    loadb 230400
+
+| Speed | Deviation of the board | |
+|---|---|---|
+| 57600 | +0.9 % | used after every start |
+| 115200 | -1.4 % | |
+| 125000 | exact | not a standard speed |
+| 230400 | -1.4 % | try this one first |
+| 250000 | exact | not a standard speed |
+| 500000 | exact | not a standard speed |
+
+460800 and 921600 are missing because the board would be off by more than 8 %.
+
+In Tera Term:
+
+1. Type the command. U-Boot asks for the new speed.
+2. Setup > Serial port: type the same number into Speed and confirm. Press Enter
+   within 20 seconds.
+3. When `Ready for binary (kermit) download` appears, send the file within 20 seconds:
+   File > Transfer > Kermit > Send.
+
+After the transfer the console stays at this speed, also for the next `loadb`.
+`loadb 57600` or another speed changes it again, also only together with a transfer.
+
+**U-Boot only keeps a new speed that works in both directions.** The proof is the second
+Kermit packet, because the terminal only sends it after it has read the answer to the first
+one. The console goes back to the speed from before if:
+
+- no Enter arrives within 20 seconds,
+- the second packet doesn't arrive within 20 seconds after `Ready for binary`,
+- you press Ctrl+C before that.
+
+U-Boot first says so at the new speed. You then have 5 seconds to switch the terminal, before
+it changes the speed and says so again at the old one. Once the transfer is
+running, the speed is proven and stays, even if you abort the transfer.
+
+**After every start the console is back at 57600:**
+
+- `reset` and `bootm` ask you to switch the terminal to 57600 and to press Enter. After 20
+  seconds they go on without it. If `autostart` is `no` and `bootm`
+  only checks a U-Boot file, the speed stays.
+- If you switch the board off and on, set the terminal to 57600 yourself.
+- `go` changes nothing. It only reminds you that the started program may use another baud
+  rate, because U-Boot can't know it.
+
+If it doesn't work:
+
+- No readable text after step 2, or the transfer doesn't start: the USB adapter or its
+  driver doesn't support this speed. Cancel the transfer in the terminal, set the speed from
+  before again and wait. U-Boot returns to it after 45 seconds at the latest and says so. Then
+  try another speed.
+- Still no text at the speed from before: disconnect the terminal program from the port and
+  connect it again.
+- The transfer starts, but keeps stopping: cancel it, press Ctrl+C, and try a lower speed. The
+  console is still at the new speed then.
+- Nothing helps: switch the board off and on. It always starts with 57600, and
+  `loadb` doesn't change the flash.
+
+About Prolific adapters (PL2303): the chip can produce all of these speeds, but the
+data sheet of the PL2303HXD lists only 57600, 115200 and 230400 of them as supported
+by the driver. In a test with a Prolific adapter, 250000 worked,
+although the adapter ran at 240000, and 500000 didn't.
+
+Tera Term can also send bigger packets, which helps most at high speeds: set
+`KmtLongPacket=on` in `TERATERM.INI` and restart Tera Term.
 
 ## Boot delay
 
@@ -242,8 +325,8 @@ that are started from RAM with `loadb` and `bootm`.
 
 ## Old environment variables that should be removed
 
-This version only has these built-in settings: `bootdelay`, `baudrate`, `ethaddr`,
-`ipaddr` and `serverip`. They are used as long as no settings have been saved.
+This version only has these built-in settings: `bootdelay`, `ethaddr`, `ipaddr` and
+`serverip`. They are used as long as no settings have been saved.
 
 If `saveenv` was used in the old U-Boot, its settings are still in the flash and are used
 by this version too. They include leftovers from another board, which do nothing useful
@@ -265,10 +348,12 @@ system of that other board, so it is safer to get rid of them.
     setenv addip
     setenv addmisc
     setenv bootcmd
+    setenv baudrate
     saveenv
 
-`setenv NAME` without a value deletes a variable. `bootcmd` is not used at
-start: Linux is always started from 0xBC050000.
+`setenv NAME` without a value deletes a variable. `bootcmd` and `baudrate`
+have no effect: Linux is always started from 0xBC050000, and the console always starts
+at 57600.
 
 ## Other quirks
 

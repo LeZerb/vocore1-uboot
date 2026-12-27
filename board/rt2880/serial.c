@@ -296,6 +296,50 @@ void serial_setbrg (void)
 	LCR(CFG_RT2880_CONSOLE) = LCR_WLS0 | LCR_WLS1;
 }
 
+/*
+ * Divisor for a speed of loadb, 0 if it isn't one of the allowed ones. The speed
+ * is 2500000 / divisor. Speeds like 460800 or 921600 would be off by 8 % or more.
+ * Keep the list in line with LOADB_SPEEDS in common/cmd_load.c.
+ */
+static unsigned int serial_divisor (unsigned int baud)
+{
+	switch (baud) {
+	case 57600:	return 43;	/* +0.9 % */
+	case 115200:	return 22;	/* -1.4 % */
+	case 125000:	return 20;	/* exact */
+	case 230400:	return 11;	/* -1.4 % */
+	case 250000:	return 10;	/* exact */
+	case 500000:	return 5;	/* exact */
+	}
+	return 0;
+}
+
+int serial_speed_ok (unsigned int baud)
+{
+	return serial_divisor (baud) != 0;
+}
+
+/*
+ * Changes the speed for loadb. The console always starts at CONFIG_BAUDRATE,
+ * serial_setbrg() goes back to it.
+ */
+void serial_set_speed (unsigned int baud)
+{
+	unsigned int divisor = serial_divisor (baud);
+
+	if (divisor == 0)
+		return;
+	if (baud == CONFIG_BAUDRATE) {
+		serial_setbrg ();
+		return;
+	}
+	/* the receive fifo gives more time to fetch the characters */
+	FCR(CFG_RT2880_CONSOLE) = FCR_FIFOE | FCR_RXRST | FCR_TXRST;
+	LCR(CFG_RT2880_CONSOLE) = LCR_WLS0 | LCR_WLS1 | LCR_DLAB;
+	DLL(CFG_RT2880_CONSOLE) = divisor;
+	LCR(CFG_RT2880_CONSOLE) = LCR_WLS0 | LCR_WLS1;
+}
+
 
 static unsigned long uclk_20M[13]={ // 65000*(b*16*1)/2000000
 	59904,          // Baud rate 115200

@@ -43,6 +43,7 @@ int do_reset(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 int do_reset(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
+	console_default_speed ();
 	*(volatile unsigned int*)(SOFTRES_REG) = GORESET;
 	return 1;
 }
