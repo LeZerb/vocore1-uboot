@@ -1685,13 +1685,10 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		--timer1;
 		/* delay 100 * 10ms */
 		for (i=0; i<100; ++i) {
-			if ((my_tmp = tstc()) != 0) {	/* we got a key press	*/
+			/* only 'x' opens the console, other keys are ignored */
+			if (tstc() && getc() == 'x') {
 				timer1 = 0;	/* no more delay	*/
-				BootType = getc();
-				if (BootType == 'x')
-					BootType = '4';
-				else
-					BootType = '3';
+				BootType = '4';
 				break;
 			}
 			udelay (10000);

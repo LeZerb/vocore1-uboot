@@ -51,7 +51,8 @@ The rest of this README is about the new U-Boot.
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
 - If Linux can't be started (for example `Bad Magic Number`), the console opens. The
   original stopped there.
-- A `bootdelay` of 0 or an invalid one no longer locks the console. It counts as 1 second.
+- The boot delay is 5 seconds, also if the setting is 0 or invalid. Only `x`
+  ends it. In the original, 0 or an invalid setting locked the console.
 - `mw` works. It did nothing in the original.
 - `rf` and `mdio` without parameters print their help.
 - `erase all`, `mdio.anon` and `mdio.anoff` were removed.
@@ -183,13 +184,16 @@ right for `cp.linux`, `cp.uboot` and `bootm`.
 
 ## Boot delay
 
-The time for pressing `x` is 1 second. Then Linux starts. Any other key starts Linux
-immediately. To get 5 seconds:
+The time for pressing `x` is 5 seconds. Then Linux starts. Only `x` ends the delay
+early, other keys and noise on the serial line are ignored. Values below 1 and
+anything that isn't a number count as 5 seconds.
+
+A valid saved value still wins. The old U-Boot used 1 second, and its `saveenv` also
+saved this value. If the time stays at 1 second, `printenv bootdelay` shows it. To
+change it:
 
     setenv bootdelay 5
     saveenv
-
-Values below 1 and anything that isn't a number count as 1 second.
 
 ## Size of the kernel
 
