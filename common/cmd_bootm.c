@@ -176,7 +176,7 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	ulong	data, len, checksum;
 	ulong  *len_ptr;
 	uint	unc_len = 0x800000;
-	int	i, verify;
+	int	i, verify, check_only;
 	char	*name, *s;
 	int	(*appl)(int, char *[]);
 	image_header_t *hdr = &header;
@@ -184,8 +184,13 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 	mips_cache_set(3);
 
+	/* With "autostart" set to "no", only check the image. After power-on,
+	   board_init_r() then opens the console instead of calling bootm. */
+	s = getenv ("autostart");
+	check_only = (s && (strcmp(s,"no") == 0));
+
 	s = getenv ("verify");
-	verify = (s && (*s == 'n')) ? 0 : 1;
+	verify = (s && (*s == 'n') && !check_only) ? 0 : 1;
     
 	if (argc < 2) {
 		addr = load_addr;
@@ -214,7 +219,9 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 #endif
 
    /* YJ, 5/16/2006 */
-   if (addr == 0x8A200000)
+   if (check_only)
+	   ;	/* don't jump there */
+   else if (addr == 0x8A200000)
 	   ((void(*) (void)) (0x8A200000U))();	
    else if(addr == 0x80200000)
 	   ((void(*) (void)) (0x80200000U))();	
@@ -346,6 +353,15 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		return 1;
 	}
 	SHOW_BOOT_PROGRESS (5);
+
+	/* return before anything is copied, so that cp.linux and cp.uboot can still
+	   write the loaded file */
+	if (check_only && (hdr->ih_type == IH_TYPE_STANDALONE ||
+			   hdr->ih_type == IH_TYPE_KERNEL ||
+			   hdr->ih_type == IH_TYPE_MULTI)) {
+		puts ("## Only checked, not started, because autostart is set to no\n");
+		return 0;
+	}
 
 	switch (hdr->ih_type) {
 	case IH_TYPE_STANDALONE:
@@ -497,15 +513,6 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 			enable_interrupts();
 			*/
 
-		/* load (and uncompress), but don't start if "autostart"
-		 * is set to "no"
-		 */
-		if (((s = getenv("autostart")) != NULL) && (strcmp(s,"no") == 0)) {
-			char buf[32];
-			sprintf(buf, "%lX", len);
-			setenv("filesize", buf);
-			return 0;
-		}
 		appl = (int (*)(int, char *[]))ntohl(hdr->ih_ep);
 		console_default_speed();
 		flush_cache (ntohl(hdr->ih_load), len);
@@ -591,6 +598,7 @@ U_BOOT_CMD(
  	"[addr [arg ...]]\n    - boot application image stored in memory\n"
  	"\tpassing arguments 'arg ...'; when booting a Linux kernel,\n"
  	"\t'arg' can be the address of an initrd image\n"
+	"    - after 'setenv autostart no' it only checks the image\n"
 );
 
 #ifdef CONFIG_SILENT_CONSOLE

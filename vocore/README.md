@@ -53,6 +53,8 @@ The rest of this README is about the new U-Boot.
 - The console always starts at 57600. The `baudrate` setting was removed.
 - `bootm` writes the data cache back before it starts a program or Linux. The original
   didn't, so a program loaded to the default address could hang at its start.
+- After `setenv autostart no`, `bootm` only checks an image, also a Linux image. If the setting
+  is saved, the console opens after every start. The original started Linux in both cases.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
 - If Linux can't be started (for example `Bad Magic Number`), the console opens. The
@@ -159,6 +161,27 @@ Repeat steps 4 to 6.
 If `cp.uboot` refuses the file after `erase uboot`, the flash is empty. **Don't
 restart and don't switch off here either.** Load `uboot-mtd0.bin`, check it as in steps 2
 and 3, run `cp.uboot` again and continue with step 5.
+
+## Checking an image without starting it
+
+    setenv autostart no
+    bootm
+
+`bootm` then checks the file loaded last, `bootm 0xBC050000` the Linux image in the flash and
+`bootm 0xBC000000` the U-Boot there. It shows `Verifying Checksum ... OK` or an error, and then
+`Only checked, not started`. The speed of the console stays, and a loaded file isn't changed,
+so `cp.linux` and `cp.uboot` can write it afterwards. Only the check of the flash uses the RAM
+from 0x81000000, which a file of more than 15 MB can reach.
+
+- **For a Linux image, the checksum only covers the kernel**, not the root file system behind
+  it. To check that the whole file has arrived, compare `Total Size` of `loadb` with the size
+  of the file. Kermit also checks every packet.
+- `setenv autostart` (without a value) lets `bootm` start images again. Only the value `no`
+  prevents a start.
+- Without `saveenv`, the setting is gone after a restart. **If you save it, Linux isn't started
+  after power-on any more:** the console opens at once, without the boot delay. To go back,
+  type `setenv autostart` and `saveenv`.
+- The old U-Boot only stops for U-Boot images. It starts Linux anyway.
 
 ## Writing a Linux image
 
@@ -268,8 +291,8 @@ running, the speed is proven and stays, even if you abort the transfer.
 **After every start the console is back at 57600:**
 
 - `reset` and `bootm` ask you to switch the terminal to 57600 and to press Enter. After 20
-  seconds they go on without it. If `autostart` is `no` and `bootm`
-  only checks a U-Boot file, the speed stays.
+  seconds they go on without it. If `bootm` [only checks an
+  image](#checking-an-image-without-starting-it), the speed stays.
 - If you switch the board off and on, set the terminal to 57600 yourself.
 - `go` changes nothing. It only reminds you that the started program may use another baud
   rate, because U-Boot can't know it.

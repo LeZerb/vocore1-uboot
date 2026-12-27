@@ -1679,7 +1679,18 @@ void board_init_r (gd_t *id, ulong dest_addr)
 	}
 
 
-	OperationSelect();   
+	{
+	    char * s;
+	    s = getenv ("autostart");
+	    if (s && (strcmp(s, "no") == 0)) {
+		/* Linux must not be started: open the console at once */
+		puts ("\n## Linux is not started, because autostart is set to no.\n"
+			"## To start it again: setenv autostart, then saveenv\n");
+		timer1 = 0;
+		BootType = '4';
+	    } else
+		OperationSelect();
+	}
 
 	while (timer1 > 0) {
 		--timer1;
