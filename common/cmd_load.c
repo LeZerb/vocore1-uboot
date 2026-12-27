@@ -451,6 +451,9 @@ int do_load_serial_bin (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 	load_baudrate = current_baudrate = gd->baudrate;
 
+	/* a failed transfer must not leave the size of an older one behind */
+	NetBootFileXferSize = 0;
+
 	if (argc >= 2) {
 		offset = simple_strtoul(argv[1], NULL, 16);
 	}
@@ -543,6 +546,7 @@ static ulong load_serial_bin (ulong offset)
 	printf("## Total Size      = 0x%08x = %d Bytes\n", size, size);
 	sprintf(buf, "%X", size);
 	setenv("filesize", buf);
+	NetBootFileXferSize = size;	/* used by cp.linux and cp.uboot */
 
 	return offset;
 }

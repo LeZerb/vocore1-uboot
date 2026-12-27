@@ -6,10 +6,9 @@
 > then no longer starts and can only be repaired by programming the flash chip
 > directly.**
 >
-> The `cp.uboot` command can ignore the size you type and write nothing, even
-> though the old U-Boot has already been erased. Follow the steps in the section
-> "IMPORTANT: updating U-Boot" of [vocore/README.md](vocore/README.md) exactly,
-> and make a backup first.
+> Follow the steps in the section "IMPORTANT: updating U-Boot" exactly, and make a
+> backup first. If the board still runs the old U-Boot, begin with
+> [The board has the old U-Boot](vocore/README.md#the-board-has-the-old-u-boot).
 
 This is the source of the U-Boot 1.1.3 boot loader of the VoCore 1, based on
 the Ralink U-Boot 4.0.0.0.

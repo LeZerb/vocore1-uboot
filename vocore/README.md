@@ -1,7 +1,7 @@
 # VoCore 1 U-Boot (RT5350)
 
 The source in this repository builds a U-Boot for the VoCore 1. It is based on the
-original one, with support for the 16 MB flash chip W25Q128BV.
+original one, with support for the 16 MB flash chip W25Q128BV and bug fixes.
 
 ## Which U-Boot is on the board?
 
@@ -24,9 +24,9 @@ Updating from the old U-Boot needs an extra step before the flash is erased, bec
 
 The rest of this README is about the new U-Boot.
 
-> **⚠️ The RAM addresses in the README of the old version are only for the old U-Boot.**
-> This one has something else there. It only needs the address given below, which is only
-> valid for this version of the source.
+> **⚠️ Don't patch values in RAM any more.** The changes with `mm.l` from the README of
+> the old version (flash size, size for `cp`) are only for the old U-Boot. The new one
+> doesn't need them, and has something else at those addresses.
 
 ### Not tested on a board
 
@@ -39,6 +39,8 @@ The rest of this README is about the new U-Boot.
 
 - The 16 MB flash chip W25Q128BV is recognized. Its entry replaces the one of the S25FL129P,
   which isn't used on this board.
+- `cp.linux` and `cp.uboot` use the size you type, or the size of the file loaded
+  last. The original could use a random value from the RAM instead.
 - `version` shows who built this U-Boot and when.
 
 ## Building
@@ -85,11 +87,6 @@ really need to, with a stable power supply.
 These steps are only for the new U-Boot. If the board still has the old one, begin
 with [The board has the old U-Boot](#the-board-has-the-old-u-boot).
 
-The trap: `cp.uboot` ignores the size you type if the value at `0x81ffe16c` is
-above 0. U-Boot never clears this value, so after power-on it is random. If it
-is too big, nothing is written. After `erase uboot` the flash is then empty.
-**Set the value to 0 before you erase.**
-
 Make a backup of the U-Boot and factory partitions first, from Linux
 (`cat /proc/mtd` shows their numbers), and store it on another computer.
 
@@ -111,34 +108,29 @@ Make a backup of the U-Boot and factory partitions first, from Linux
 
    If one of them is missing or different, don't erase anything. Start again with step 1.
 
-4. Set the size to 0 and check it. `mm.l` changes a value in RAM: type the new value and
-   Enter, then `.` and Enter to leave. The last command must show `00000000`.
-
-       mm.l 0x81ffe16c
-       0
-       .
-       md.l 0x81ffe16c 1
-
-5. Erase and write. `cp.uboot` must report `196608 byte`.
+4. Erase and write. `cp.uboot` uses the size of the loaded file and must report
+   `196608 byte`. It doesn't check whether the size fits: a bigger file, such as a Linux
+   image, would also overwrite the settings and the WiFi calibration. So don't skip
+   steps 1 to 3.
 
        erase uboot
-       cp.uboot 30000
+       cp.uboot
 
-6. Check what is in the flash now.
+5. Check what is in the flash now.
 
        bootm 0xBC000000
 
-7. **Compare the output of `bootm` again. Restart only if it shows both:**
+6. **Compare the output of `bootm` again. Restart only if it shows both:**
 
    - `Image Name: SPI Flash Image`
    - `Verifying Checksum ... OK`
 
-8. Restart the board, press `x` and type `version`. The line must show the day of the
+7. Restart the board, press `x` and type `version`. The line must show the day of the
    new build.
 
-If a line in step 7 is missing or different, or if step 5 goes wrong, **don't restart and
+If a line in step 6 is missing or different, or if step 4 goes wrong, **don't restart and
 don't switch off**. U-Boot is still running from RAM, and the image is still loaded.
-Repeat steps 4 to 7.
+Repeat steps 4 to 6.
 
 ## Writing a Linux image
 
@@ -147,29 +139,25 @@ settings of the installed firmware. On a 16 MB flash module it must report
 `length 0xFB0000`.
 
     loadb
-    mm.l 0x81ffe16c
-    0
-    .
     erase linux
-    cp.linux SIZE
+    cp.linux
     bootm 0xBC050000
 
-- SIZE is the size of the image in bytes, a hexadecimal number with or without `0x`. U-Boot
-  doesn't check it for typos: it uses the digits before the first wrong character.
-- `cp.linux` uses SIZE only if the value at `0x81ffe16c` is 0, see
-  [updating U-Boot](#updating). The number in `Copy linux image[... byte]` (decimal) is the
-  size that is really used. `loadb` doesn't set this value, `tftpboot` does.
-- Always type a size. Without one, the command reads from address 0, which can crash U-Boot.
+- `cp.linux` without a size uses the size of the file loaded last. `cp.linux SIZE`
+  uses SIZE, a hexadecimal number with or without `0x`. U-Boot doesn't check it for typos:
+  it uses the digits before the first wrong character.
 - A size that doesn't fit into the flash is refused without an error message. The only sign
   is that no dots appear after the `raspi_write` line.
 - Both always write from 80100000, the default address of `loadb`.
+- Without any size they print `No size` and write nothing.
 
 ## `loadb [address]`
 
 `loadb` receives a file with Kermit. Without an address, the file goes to 80100000, which is
 right for `cp.linux`, `cp.uboot` and `bootm`.
 
-- Ctrl+C aborts it. Don't use the loaded data after that.
+- Ctrl+C aborts it. After that, `cp.linux` and `cp.uboot` write nothing until you load a
+  file or type a size.
 - `help loadb` also lists a baud rate. Don't use it: `loadb` asks you to switch the terminal,
   but stays at 57600. The same applies to `setenv baudrate`.
 - There is no check of the address or the size of the file. U-Boot itself is at the end of

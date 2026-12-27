@@ -1198,6 +1198,9 @@ void board_init_r (gd_t *id, ulong dest_addr)
 	//gd = id;
 	gd->flags |= GD_FLG_RELOC;	/* tell others: relocation done */
 
+	/* start.S doesn't clear this variable, so it is random after power-on */
+	NetBootFileXferSize = 0;
+
 	Init_System_Mode(); /*  Get CPU rate */
 
 #if defined(RT3052_ASIC_BOARD) || defined(RT3352_ASIC_BOARD) || defined(RT5350_ASIC_BOARD)

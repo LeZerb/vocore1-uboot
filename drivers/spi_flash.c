@@ -1261,13 +1261,18 @@ extern ulong NetBootFileXferSize;
 int do_mem_cp(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 	unsigned int addr, dest;
-	int count;
+	unsigned int count;
 
 	addr = CFG_LOAD_ADDR;
-	count = (unsigned int)NetBootFileXferSize;
-	if(count <= 0) {
+	/* a typed size comes first, then the size of the last loadb or tftpboot */
+	if (argc > 1)
 		count = simple_strtoul(argv[1], NULL, 16);
-		printf("current count: %d\n", count);
+	else
+		count = NetBootFileXferSize;
+
+	if (count == 0) {
+		printf("No size: load a file or type the size in hex. Nothing written!\n");
+		return 1;
 	}
 
 	if (!strncmp(argv[0], "cp.linux", 9)) {
