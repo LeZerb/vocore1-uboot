@@ -1704,8 +1704,11 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		sprintf(addr_str, "0x%X", CFG_KERN_ADDR);
 		argv[1] = &addr_str[0];
 		do_bootm(cmdtp, 0, 2, argv);
+		/* only returns if the image can't be started: open the console */
+		BootType = '4';
 	}
-	else {
+
+	{
 		char *argv[4];
 		int argc= 3;
 
@@ -1979,7 +1982,7 @@ void board_init_r (gd_t *id, ulong dest_addr)
 
 		do_reset(cmdtp, 0, argc, argv);
 
-	} /* end of else */
+	}
 
 	/* NOTREACHED - no way out of command loop except booting */
 }

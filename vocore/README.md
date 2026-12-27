@@ -43,6 +43,8 @@ The rest of this README is about the new U-Boot.
   last. The original could use a random value from the RAM instead.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
+- If Linux can't be started (for example `Bad Magic Number`), the console opens. The
+  original stopped there.
 - A `bootdelay` of 0 or an invalid one no longer locks the console. It counts as 1 second.
 - `version` shows who built this U-Boot and when.
 
@@ -185,7 +187,7 @@ limits:
   if the kernel was much bigger than 3 MB, for example with the Linux 5.10 kernels of
   OpenWrt 22.03.
 - The image itself (kernel, or kernel with its own loader) can have about 15.2 MB. A
-  bigger one is refused with `Image too big`. The root file system
+  bigger one is refused with `Image too big`, and the console opens. The root file system
   doesn't count, because U-Boot doesn't load it.
 
 Images with their own loader (lzma-loader) still work. The same limits apply to images
@@ -229,8 +231,6 @@ start: Linux is always started from 0xBC050000.
   memory.
 - An unknown flash chip is treated like the entry with the most similar ID of the
   same manufacturer. If there is none, the first entry (4 MB) is used.
-- Without a valid Linux image in the flash, U-Boot stops after `Bad Magic Number` instead of
-  opening the console. Restart and press `x`.
 - `bootm` doesn't write the data cache back before it starts a program. A program that was
   loaded to the default address, such as another U-Boot, can hang at its start.
 
