@@ -1,0 +1,66 @@
+# Builds U-Boot and publishes it under "Releases" when a tag such as 1.0.0 or
+# v1.0.0 is pushed. The tags of the Ralink versions have four numbers (v4.3.2.0)
+# and don't start it.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+
+      - name: Check the files and write the description
+        run: |
+          mkdir release
+          for dir in files/vocore-uboot-FLASH files/vocore-uboot-RAM-never-flash; do
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            cp "$dir"/*.bin release/
+          done
+          cd release
+          sha256sum -- *.bin > SHA256SUMS
+          version=$(strings uboot-mtd0.bin | grep -F "LeZerb $GITHUB_REF_NAME, ")
+          readme=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/vocore/README.md
+          cat > ../description.md <<EOF
+          U-Boot for the VoCore 1 (RT5350).
+
+          - \`uboot-RAM.bin\` starts from RAM, to test this version or to update from it.
+            **Never write it to the flash.**
+          - \`uboot-mtd0.bin\` is for the flash (mtd0). **A mistake while writing it leaves the
+            board without a boot loader.** Follow the
+            [update steps]($readme#updating) exactly.
+
+          GitHub built these files. This build was not tested on a board, so start
+          \`uboot-RAM.bin\` first.
+
+          The command \`version\` shows \`$version\` for this build.
+
+          \`\`\`
+          $(cat SHA256SUMS)
+          \`\`\`
+          EOF
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "VoCore U-Boot $GITHUB_REF_NAME" --notes-file description.md \
+            release/uboot-mtd0.bin release/uboot-RAM.bin release/SHA256SUMS
