@@ -37,8 +37,8 @@ The rest of this README is about the new U-Boot.
 
 ## What is different from the original
 
-- The 16 MB flash chip W25Q128BV is recognized. Its entry replaces the one of the S25FL129P,
-  which isn't used on this board.
+- The 16 MB flash chip W25Q128BV is recognized. It has its own entry in the list, and all
+  chips of the original are still there.
 - `cp.linux` and `cp.uboot` use the size you type, or the size of the file loaded
   last. The original could use a random value from the RAM instead. They write the file
   from the address it was loaded to, and refuse a size that isn't a number.
