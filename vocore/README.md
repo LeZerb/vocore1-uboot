@@ -54,6 +54,7 @@ The rest of this README is about the new U-Boot.
 - A `bootdelay` of 0 or an invalid one no longer locks the console. It counts as 1 second.
 - `mw` works. It did nothing in the original.
 - `rf` and `mdio` without parameters print their help.
+- `erase all`, `mdio.anon` and `mdio.anoff` were removed.
 - `version` shows who built this U-Boot and when.
 
 ## Building
@@ -232,9 +233,6 @@ start: Linux is always started from 0xBC050000.
 
 ## Other quirks
 
-- **Never use `erase all`.** It also erases U-Boot, the settings and the factory
-  partition. The factory partition holds the WiFi calibration of this board and
-  can't be restored without a backup.
 - There is no `run` command. A saved command is started with `$(NAME)`, and only
   one command per variable works.
 - `cp` only writes images to the flash (`cp.linux`, `cp.uboot`). It doesn't copy

@@ -414,44 +414,7 @@ int rt2880_mdio_access(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	u32 value = 0,bit_offset,temp;
 	u32 i=0;
 
-	if(!memcmp(argv[0],"mdio.anoff",sizeof("mdio.anoff")))
-	{
-#if   defined (RT6855_FPGA_BOARD) || defined (RT6855_ASIC_BOARD) || \
-      defined (RT63365_FPGA_BOARD) || defined (RT63365_ASIC_BOARD) || \
-      defined (RT6352_FPGA_BOARD) || defined (RT6352_ASIC_BOARD) || \
-      defined (RT71100_FPGA_BOARD) || defined (RT71100_ASIC_BOARD)
-		value = inw(MDIO_PHY_CONTROL_1);
-		value &= ~(1 << 31);
-		outw(MDIO_PHY_CONTROL_1,value);
-		puts("\n GMAC1 Force link status enable !! \n");
-
-#else
-		value = inw(MDIO_PHY_CONTROL_1);
-		value |= (1<<15);
-		outw(MDIO_PHY_CONTROL_1,value);
-		puts("\n GMAC1 Force link status enable !! \n");
-#endif	
-	}
-	else if(!memcmp(argv[0],"mdio.anon",sizeof("mdio.anon")))
-	{
-#if   defined (RT6855_FPGA_BOARD) || defined (RT6855_ASIC_BOARD) || \
-      defined (RT63365_FPGA_BOARD) || defined (RT63365_ASIC_BOARD) || \
-      defined (RT6352_FPGA_BOARD) || defined (RT6352_ASIC_BOARD) || \
-      defined (RT71100_FPGA_BOARD) || defined (RT71100_ASIC_BOARD)
-
-		value = inw(MDIO_PHY_CONTROL_1);
-		value |= (1<<31);
-		outw(MDIO_PHY_CONTROL_1,value);
-		puts("\n GMAC1 Force link status disable !! \n");
-
-#else
-		value = inw(MDIO_PHY_CONTROL_1);
-		value &= ~(1 << 15);
-		outw(MDIO_PHY_CONTROL_1,value);
-		puts("\n GMAC1 Force link status disable !! \n");
-#endif	
-	}
-	else if(!memcmp(argv[0],"mdio.r",sizeof("mdio.r")))
+	if(!memcmp(argv[0],"mdio.r",sizeof("mdio.r")))
 	{
 		if (argc != 3) {
 			printf ("Usage:\n%s\n", cmdtp->usage);
@@ -588,8 +551,6 @@ U_BOOT_CMD(
  	"mdio   - Ralink PHY register R/W command !!\n",
  	"mdio.r [phy_addr(dec)] [reg_addr(dec)] \n"
  	"mdio.w [phy_addr(dec)] [reg_addr(dec)] [data(HEX)] \n"
- 	"mdio.anoff GMAC1 Force link status enable !!  \n"
- 	"mdio.anon GMAC1 Force link status disable !!  \n"
  	"mdio.wb [phy register(dec)] [bit offset(Dec)] [Value(0/1)]  \n"
  	"mdio.d - dump all Phy registers \n"
  	"mdio.d [phy register(dec)] - dump Phy registers \n"

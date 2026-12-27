@@ -1349,11 +1349,6 @@ int do_flerase (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		rcode = raspi_erase(0, CFG_BOOTLOADER_SIZE);
 		return rcode;
 	}
-	else if (strcmp(argv[1], "all") == 0) {
-		raspi_unprotect();
-		rcode = raspi_erase(0, size);
-		return rcode;
-	}
 
 	printf ("Usage:\n%s\n", cmdtp->usage);
 	return 1;
@@ -1361,9 +1356,8 @@ int do_flerase (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 
 U_BOOT_CMD(
 	erase,	2,	1,	do_flerase,
-	"erase   - erase SPI FLASH memory\n",
-	"\nerase all\n    - erase all FLASH banks\n"
-	"erase uboot\n    - erase uboot block\n"
+	"erase   - erase flash partition: erase linux, erase uboot\n",
+	"\nerase uboot\n    - erase uboot block\n"
 	"erase linux\n    - erase linux kernel block\n"
 );
 
