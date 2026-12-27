@@ -85,7 +85,8 @@ repeat part 1 for the optional parts.
     loadb 230400
 
 Set the speed in Tera Term when U-Boot asks for it (see the README), and send
-`uboot-RAM.bin` again. The console stays at the new speed. Check the file:
+`uboot-RAM.bin` again, without pressing Enter first. The console stays at the new speed.
+Check the file:
 
     bootm
 
@@ -99,7 +100,8 @@ stay:
 
     bootm 0xBC050000
 
-Repeat the transfer with 250000. 500000 is only for adapters that support it: with a
+Repeat the transfer with 250000, but press Enter before you send the file. This time
+`Ready for binary` must appear first. 500000 is only for adapters that support it: with a
 Prolific adapter it didn't work. `autostart no` is gone after switching off, as long as you
 don't use `saveenv`. If it is saved, the new U-Boot opens the console at once after its start
 and doesn't start Linux, until you type `setenv autostart` and `saveenv`. The old U-Boot

@@ -44,10 +44,10 @@ The rest of this README is about the new U-Boot.
 > console, the detection of the flash chip, `mw`, `md`, `mdio.r`, `rf r`, `loadb` at 57600,
 > 230400 and 250000 bps, `autostart no`, and the start of Linux with `bootm 0xBC050000`.
 >
-> **Not tested on a board:** `cp.linux`, a saved `autostart no`, `tftpboot`, and other flash
-> chips. They were only checked against the source, and most of it in an emulator. After a
-> change of the source, [try the new build from RAM](#starting-u-boot-from-ram) before you
-> flash it.
+> **Not tested on a board:** a transfer at a new speed without pressing Enter first,
+> `cp.linux`, a saved `autostart no`, `tftpboot`, and other flash chips. They were only
+> checked against the source, and most of it in an emulator. After a change of the source,
+> [try the new build from RAM](#starting-u-boot-from-ram) before you flash it.
 
 ## What is different from the original
 
@@ -61,7 +61,8 @@ The rest of this README is about the new U-Boot.
   calibration.
 - `loadb` stops a transfer that is bigger than the Linux partition, and aborts if no
   transfer starts within 20 seconds. It refuses addresses that can't work.
-- `loadb` can run at up to 500000 bps. It tells address and speed apart by itself. The
+- `loadb` can run at up to 500000 bps. It tells address and speed apart by itself. After
+  switching the terminal, you can send the file at once or press Enter first. The
   console stays at the new speed until a reset or another speed. If the speed doesn't work,
   it goes back.
 - The console always starts at 57600. The `baudrate` setting was removed.
@@ -353,10 +354,12 @@ sender to stop and prints `FILE TOO BIG, TRANSFER ABORTED!`. The stored size is 
 In Tera Term:
 
 1. Type the command. U-Boot asks for the new speed.
-2. Setup > Serial port: type the same number into Speed and confirm. Press Enter
-   within 20 seconds.
-3. When `Ready for binary (kermit) download` appears, send the file within 20 seconds:
-   File > Transfer > Kermit > Send.
+2. Setup > Serial port: type the same number into Speed and confirm.
+3. Send the file within 20 seconds: File > Transfer > Kermit > Send.
+
+To see first whether the text is readable at the new speed, press Enter before step 3.
+U-Boot then prints `Ready for binary (kermit) download`, and you have another 20 seconds to
+send the file. Without Enter, this text doesn't appear.
 
 After the transfer the console stays at this speed, also for the next `loadb`.
 `loadb 57600` or another speed changes it again, also only together with a transfer.
@@ -365,8 +368,8 @@ After the transfer the console stays at this speed, also for the next `loadb`.
 Kermit packet, because the terminal only sends it after it has read the answer to the first
 one. The console goes back to the speed from before if:
 
-- no Enter arrives within 20 seconds,
-- the second packet doesn't arrive within 20 seconds after `Ready for binary`,
+- neither Enter nor the start of a transfer arrives within 20 seconds,
+- the second packet doesn't arrive within another 20 seconds,
 - you press Ctrl+C before that.
 
 U-Boot first says so at the new speed. You then have 5 seconds to switch the terminal, before
@@ -384,7 +387,7 @@ running, the speed is proven and stays, even if you abort the transfer.
 
 If it doesn't work:
 
-- No readable text after step 2, or the transfer doesn't start: the USB adapter or its
+- No readable text after Enter, or the transfer doesn't start: the USB adapter or its
   driver doesn't support this speed. Cancel the transfer in the terminal, set the speed from
   before again and wait. U-Boot returns to it after 45 seconds at the latest and says so. Then
   try another speed.
