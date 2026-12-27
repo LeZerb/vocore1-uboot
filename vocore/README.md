@@ -43,6 +43,7 @@ The rest of this README is about the new U-Boot.
   last. The original could use a random value from the RAM instead.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
   LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
+- A `bootdelay` of 0 or an invalid one no longer locks the console. It counts as 1 second.
 - `version` shows who built this U-Boot and when.
 
 ## Building
@@ -173,8 +174,7 @@ immediately. To get 5 seconds:
     setenv bootdelay 5
     saveenv
 
-**Never set it to 0** or to something that isn't a number. U-Boot then no longer looks at
-the keyboard, and the console can't be reached any more.
+Values below 1 and anything that isn't a number count as 1 second.
 
 ## Size of the kernel
 

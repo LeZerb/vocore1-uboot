@@ -1673,6 +1673,9 @@ void board_init_r (gd_t *id, ulong dest_addr)
 	    char * s;
 	    s = getenv ("bootdelay");
 	    timer1 = s ? (int)simple_strtol(s, NULL, 10) : CONFIG_BOOTDELAY;
+	    /* without a delay, the console could not be reached any more */
+	    if (timer1 < 1)
+		timer1 = CONFIG_BOOTDELAY;
 	}
 
 
