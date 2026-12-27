@@ -3,6 +3,7 @@
 #include <rt_mmap.h>
 #include <configs/rt2880.h>
 #include <malloc.h>
+#include <image.h>
 #include "ralink_spi.h"
 
 
@@ -1305,6 +1306,14 @@ int do_mem_cp(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	if (count > max) {
 		printf("Too big: 0x%lX (%lu) byte, but the %s partition only has 0x%X (%u) byte. "
 			"Nothing written!\n", count, count, name, max, max);
+		return 1;
+	}
+
+	/* vocore/ramversion.py gives uboot-RAM.bin this name */
+	if (dest == 0 && !strncmp((char *)((image_header_t *)load_addr)->ih_name,
+				  "U-Boot for RAM", IH_NMLEN)) {
+		printf("This is the U-Boot for RAM, never write it to the flash. "
+			"Load uboot-mtd0.bin. Nothing written!\n");
 		return 1;
 	}
 

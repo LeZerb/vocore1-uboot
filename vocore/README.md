@@ -1,7 +1,7 @@
 # VoCore 1 U-Boot (RT5350)
 
 The source in this repository builds a U-Boot for the VoCore 1. It is based on the
-original one, with support for the 16 MB flash chip W25Q128BV and bug fixes.
+original one, with support for the 16 MB flash chip W25Q128BV and several fixes.
 
 ## Which U-Boot is on the board?
 
@@ -12,12 +12,21 @@ Press `x` right after power-on and type:
 | Output of `version` | The board has | Continue with |
 |---|---|---|
 | only `U-Boot for VoCore`, no `Version:` line | the **old** U-Boot | [The board has the old U-Boot](#the-board-has-the-old-u-boot) |
-| a `Version:` line with `LeZerb` and the day of the build | the **new** U-Boot, built from this source | [The board has the new U-Boot](#the-board-has-the-new-u-boot) |
+| a `Version:` line with `LeZerb`, the day of the build, and `flash version` or `RAM version` | the **new** U-Boot, built from this source | [The board has the new U-Boot](#the-board-has-the-new-u-boot) |
 
 ### The board has the OLD U-Boot
 
-Updating from the old U-Boot needs an extra step before the flash is erased, because its
-`cp.uboot` can ignore the size you type and write nothing. Follow the
+**Recommended:** start the new U-Boot from RAM and let it write itself to the flash.
+
+1. Load `uboot-RAM.bin` and start it, as described in
+   [Starting U-Boot from RAM](#starting-u-boot-from-ram). Test it there.
+2. Without switching the board off, load `uboot-mtd0.bin` and follow the
+   [update steps](#updating).
+
+> **⚠️ Never write `uboot-RAM.bin` to the flash.** The new U-Boot refuses this file in
+> `cp.uboot`, the old one doesn't.
+
+Writing it directly from the old U-Boot is also possible, but needs an extra step:
 [README of the old version](https://github.com/LeZerb/vocore1-uboot/blob/7a7ecd5f4395a32fb7ff037b62b29d19b8445582/vocore/README.md).
 
 ### The board has the NEW U-Boot
@@ -28,12 +37,17 @@ The rest of this README is about the new U-Boot.
 > the old version (flash size, size for `cp`) are only for the old U-Boot. The new one
 > doesn't need them, and has something else at those addresses.
 
-### Not tested on a board
+### What has been tested on a board
 
-> **ℹ️ This version has not been tested on a board.** It was only checked against
-> the source and in an emulator. The emulator can't confirm the start on the real board,
-> `reset`, `tftpboot`, `rf` and `mdio`. If it doesn't start on the board, there is no boot
-> loader left.
+> **ℹ️ This version runs on a board with the 16 MB flash module.** The following worked:
+> writing this U-Boot to the flash, its start from the flash and from RAM, `reset`, the
+> console, the detection of the flash chip, `mw`, `md`, `mdio.r`, `rf r`, `loadb` at 57600,
+> 230400 and 250000 bps, `autostart no`, and the start of Linux with `bootm 0xBC050000`.
+>
+> **Not tested on a board:** `cp.linux`, a saved `autostart no`, `tftpboot`, and other flash
+> chips. They were only checked against the source, and most of it in an emulator. After a
+> change of the source, [try the new build from RAM](#starting-u-boot-from-ram) before you
+> flash it.
 
 ## What is different from the original
 
@@ -65,7 +79,8 @@ The rest of this README is about the new U-Boot.
 - `rf` and `mdio` without parameters print their help.
 - `erase all`, `mdio.anon` and `mdio.anoff` were removed.
 - The unused default settings of another board (`u_b`, `u_fs` and others) were removed.
-- `version` shows who built this U-Boot and when.
+- U-Boot can be started from RAM, to test it or to update from it.
+- `version` shows who built this U-Boot and when, and whether it is the flash or RAM version.
 
 ## Building
 
@@ -74,10 +89,14 @@ bison python3 zlib1g-dev`). The directories can be anywhere, but the paths must 
 absolute and without spaces.
 
     sh vocore/build-toolchain.sh /tmp/tcbuild $HOME/vocore-tc
-    sh vocore/build-uboot.sh /tmp/ubuild $HOME/vocore-tc
+    sh vocore/build-uboot.sh /tmp/ubuild $HOME/vocore-tc ram
 
-The result is `/tmp/ubuild/uboot/uboot-mtd0.bin`, 196608 bytes, the size of the
-U-Boot partition (mtd0).
+The results are in `/tmp/ubuild/uboot/`:
+
+- `uboot-mtd0.bin` is for the flash: 196608 bytes, the size of the U-Boot partition
+  (mtd0).
+- `uboot-RAM.bin` is the same code, only to be started from RAM. **Never write it to
+  the flash.** Without `ram` at the end of the command, only the first file is built.
 
 The build date is part of the binary, so every build has another checksum, even
 if the source is the same.
@@ -88,6 +107,8 @@ if the source is the same.
   gcc 3.4.2 with one change in `gcse.c` (`hoist_code`, part of gcc since 3.4.5).
   Without this change the binary differs from the original.
 - `build-uboot.sh`: builds U-Boot, pads it to 192 KB and prints the checksum.
+- `ramversion.py`: makes `uboot-RAM.bin`, used by `build-uboot.sh`.
+- `RAMTEST.md`: checklist for a RAM test on the board.
 - `config`, `autoconf.h`: the U-Boot configuration.
 - `vocore-uboot-dump.bin`: dump of mtd0 from the board with the original U-Boot,
   sha256 `fcd408edbb8190e20194bd9585db902da635d3f5b0856cf310b57feb0d47516d`.
@@ -103,6 +124,30 @@ power-on. Numbers in commands are hexadecimal, with or without `0x`. Exceptions 
 `bootdelay` (seconds), the speed of `loadb` and the register numbers of `rf` and
 `mdio`.
 
+## Starting U-Boot from RAM
+
+U-Boot can start another U-Boot from RAM. This doesn't change the flash, and
+after switching the board off and on, the installed U-Boot is back. It works from the
+old U-Boot too.
+
+    loadb
+    bootm
+
+Send `uboot-RAM.bin` with Kermit. `bootm` shows `Image Name: U-Boot for RAM`, then the
+new U-Boot starts. Press `x` again to get its console.
+
+If the speed was changed with `loadb`, `bootm` first asks you to switch the terminal back
+to 57600 and to press Enter. See [Higher speed](#higher-speed).
+
+To check which one is running, type `version`. The end of the line tells it:
+
+    Version: LeZerb, <build date>, RAM version
+    Version: LeZerb, <build date>, flash version
+
+The commands in the RAM version are real: `erase`, `cp.linux`, `cp.uboot` and
+`saveenv` change the flash. [RAMTEST.md](RAMTEST.md) is a checklist of what to test
+without them.
+
 <a id="updating"></a>
 
 ## ⚠️ IMPORTANT: updating U-Boot
@@ -111,7 +156,8 @@ power-on. Numbers in commands are hexadecimal, with or without `0x`. Exceptions 
 be repaired by programming the flash chip directly.** Only do this if you
 really need to, with a stable power supply.
 
-These steps are only for the new U-Boot. If the board still has the old one, begin
+These steps are only for the new U-Boot, started from the flash or
+[from RAM](#starting-u-boot-from-ram). If the board still has the old one, begin
 with [The board has the old U-Boot](#the-board-has-the-old-u-boot).
 
 Make a backup of the U-Boot and factory partitions first, from Linux
@@ -137,7 +183,8 @@ Make a backup of the U-Boot and factory partitions first, from Linux
 
 4. Erase and write. `cp.uboot` uses the size of the loaded file and must report
    `196608 byte`. If a bigger file was loaded, such as a Linux image, it refuses
-   with `Too big`. It can't recognize other wrong files, so don't skip steps 1 to 3.
+   with `Too big`. It also refuses `uboot-RAM.bin`. It can't recognize other wrong
+   files, so don't skip steps 1 to 3.
 
        erase uboot
        cp.uboot
@@ -151,8 +198,8 @@ Make a backup of the U-Boot and factory partitions first, from Linux
    - `Image Name: SPI Flash Image`
    - `Verifying Checksum ... OK`
 
-7. Restart the board, press `x` and type `version`. The line must show the day of the
-   new build.
+7. Restart the board, press `x` and type `version`. The line must end with
+   `flash version`.
 
 If a line in step 6 is missing or different, or if step 4 goes wrong, **don't restart and
 don't switch off**. U-Boot is still running from RAM, and the image is still loaded.
