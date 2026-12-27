@@ -93,6 +93,8 @@ extern ulong uboot_end;
 ulong monitor_flash_len;
 
 const char version_string[] = "U-Boot for VoCore";
+/* vocore/README.md uses the name to tell this version from the original one */
+const char build_date[] = "LeZerb, " __DATE__ " " __TIME__;
 
 extern ulong load_addr; /* Default Load Address */
 
@@ -1401,7 +1403,7 @@ void board_init_r (gd_t *id, ulong dest_addr)
 		    printf("DRAM_TOTAL_WIDTH: %d bits\n", DRAM_BUS );
 		    printf("TOTAL_MEMORY_SIZE: %d MBytes\n", DRAM_SIZE);
 		}
-		printf("\nVersion: %s %s\n", __DATE__, __TIME__);
+		printf("\nVersion: %s\n", build_date);
 	}
 #else
 	SHOW_VER_STR();

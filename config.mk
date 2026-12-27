@@ -140,7 +140,7 @@ OBJDUMP = $(CROSS_COMPILE)objdump
 RANLIB	= $(CROSS_COMPILE)RANLIB
 
 RELFLAGS= $(PLATFORM_RELFLAGS)
-DBGFLAGS= -gdwarf-2 -DDEBUG $(if $(BUILD_STAMP),-D__DATE__=\"May\ 30\ 2014\" -D__TIME__=\"20:52:36\")
+DBGFLAGS= -gdwarf-2 -DDEBUG
 OPTFLAGS= -Os #-fomit-frame-pointer
 ifndef LDSCRIPT
 #LDSCRIPT := $(TOPDIR)/board/$(BOARDDIR)/u-boot.lds.debug

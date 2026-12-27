@@ -32,7 +32,8 @@ int
 do_version (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 	extern char version_string[];
-	printf ("\n%s\n", version_string);
+	extern const char build_date[];
+	printf ("\n%s\nVersion: %s\n", version_string, build_date);
 	return 0;
 }
 
