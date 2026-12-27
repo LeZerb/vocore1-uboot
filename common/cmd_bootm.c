@@ -149,6 +149,20 @@ image_header_t header;
 //kaiker
 ulong load_addr = /*0xBF050000;*/ CFG_LOAD_ADDR;		/* Default Load Address */
 
+#if defined (CFG_ENV_IS_IN_SPI)
+/* returns 1 if an image of this size fits between CFG_SPINAND_LOAD_ADDR and the
+   stack, which is the lowest part of U-Boot. 64 KB are left for the stack. */
+static int image_fits (ulong len)
+{
+	ulong room = (ulong)&room - 0x10000 - CFG_SPINAND_LOAD_ADDR;
+
+	if (len <= room)
+		return 1;
+	printf ("Image too big: %lu bytes, the limit is %lu bytes\n", len, room);
+	return 0;
+}
+#endif
+
 static inline void mips_cache_set(u32 v)
 {
 	asm volatile ("mtc0 %0, $16" : : "r" (v));
@@ -286,6 +300,8 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 #elif defined (CFG_ENV_IS_IN_SPI)
 	if (addr >= CFG_FLASH_BASE) {
 		ulong load_addr = CFG_SPINAND_LOAD_ADDR;
+		if (!image_fits (len))
+			return 1;
 		raspi_read(load_addr, data - CFG_FLASH_BASE, len);
 		data = load_addr;
 	}
@@ -341,6 +357,16 @@ int do_bootm (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 		break;
 	case IH_TYPE_KERNEL:
 		name = "Kernel Image";
+#if defined (CFG_ENV_IS_IN_SPI)
+		/* An image that was loaded to the RAM is in the way of its own
+		   unpacked data, so move it to where images from the flash go. */
+		if (hdr->ih_comp != IH_COMP_NONE && data != CFG_SPINAND_LOAD_ADDR) {
+			if (!image_fits (len))
+				return 1;
+			memmove ((void *)CFG_SPINAND_LOAD_ADDR, (void *)data, len);
+			data = CFG_SPINAND_LOAD_ADDR;
+		}
+#endif
 		break;
 	case IH_TYPE_MULTI:
 		name = "Multi-File Image";

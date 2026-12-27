@@ -177,7 +177,9 @@
 #if defined(RT63365_FPGA_BOARD) || defined(RT63365_ASIC_BOARD)
 #define CFG_SPINAND_LOAD_ADDR	0x80c00000
 #else
-#define CFG_SPINAND_LOAD_ADDR	0x80300000
+/* An image is copied here before it is unpacked to 0x80000000. High enough for
+   an unpacked kernel of up to 16 MB, do_bootm checks that the image fits. */
+#define CFG_SPINAND_LOAD_ADDR	0x81000000
 #endif
 
 #define CFG_MEMTEST_START	0x80100000

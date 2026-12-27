@@ -41,6 +41,8 @@ The rest of this README is about the new U-Boot.
   which isn't used on this board.
 - `cp.linux` and `cp.uboot` use the size you type, or the size of the file loaded
   last. The original could use a random value from the RAM instead.
+- Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
+  LZMA kernel overwrote itself and failed with `LZMA ERROR 1`.
 - `version` shows who built this U-Boot and when.
 
 ## Building
@@ -174,6 +176,21 @@ immediately. To get 5 seconds:
 **Never set it to 0** or to something that isn't a number. U-Boot then no longer looks at
 the keyboard, and the console can't be reached any more.
 
+## Size of the kernel
+
+U-Boot copies the image to 0x81000000 and unpacks it to 0x80000000. This gives these
+limits:
+
+- An unpacked kernel can have up to 16 MB. The old U-Boot failed with `LZMA ERROR 1`
+  if the kernel was much bigger than 3 MB, for example with the Linux 5.10 kernels of
+  OpenWrt 22.03.
+- The image itself (kernel, or kernel with its own loader) can have about 15.2 MB. A
+  bigger one is refused with `Image too big`. The root file system
+  doesn't count, because U-Boot doesn't load it.
+
+Images with their own loader (lzma-loader) still work. The same limits apply to images
+that are started from RAM with `loadb` and `bootm`.
+
 ## Default environment variables that should be removed
 
 As long as no settings have been saved, U-Boot uses its built-in ones. Several
@@ -214,10 +231,6 @@ start: Linux is always started from 0xBC050000.
   same manufacturer. If there is none, the first entry (4 MB) is used.
 - Without a valid Linux image in the flash, U-Boot stops after `Bad Magic Number` instead of
   opening the console. Restart and press `x`.
-- `LZMA ERROR 1` at start: the compressed kernel is copied to 0x80300000 and
-  unpacked to 0x80000000. If the unpacked kernel is much bigger than 3 MB, it can
-  overwrite the part that has not been read yet. Such a kernel needs its own
-  loader (lzma-loader).
 - `bootm` doesn't write the data cache back before it starts a program. A program that was
   loaded to the default address, such as another U-Boot, can hang at its start.
 
