@@ -415,6 +415,21 @@ write_record (char *buf)
 #define ACK_TYPE        'Y'
 #define NACK_TYPE       'N'
 #define BREAK_TYPE      'B'
+#define ATTR_TYPE       'A'
+#define ERROR_TYPE      'E'
+#define CAPAS_LONGPKT   2
+#define CAPAS_ATTR      8
+
+extern unsigned int raspi_linux_size (void);
+
+/* How long loadb waits for the start of the transfer, in seconds */
+#define LOADB_WAIT 20
+
+/* U-Boot itself is at the end of the RAM. It uses about 760 KB with the stack. */
+#define LOADB_RESERVED  0x200000
+/* the exception vectors are at the start of the RAM */
+#define LOADB_MIN_ADDR  0x80001000
+
 #define tochar(x) ((char) (((x) + SPACE) & 0xff))
 #define untochar(x) ((int) (((x) - SPACE) & 0xff))
 
@@ -423,6 +438,15 @@ extern int os_data_header[8];
 
 static void set_kerm_bin_mode(unsigned long *);
 static int k_recv(void);
+static ulong k_max_size;	/* number of bytes the current transfer may store */
+static int k_too_big;		/* the current packet goes beyond that */
+static int k_started;		/* the transfer has started, see k_recv() */
+static int k_timeout;		/* no valid packet in time */
+/* results of k_recv() if there is no complete file */
+#define K_TOO_BIG	-1
+#define K_NO_START	-2
+#define K_ABORTED	-3
+static int k_error;
 static ulong load_serial_bin (ulong offset);
 
 
@@ -431,79 +455,93 @@ int  his_pad_count;  /* number of pad chars he needs */
 char his_pad_char;   /* pad chars he needs */
 char his_quote;      /* quote chars he'll use */
 
+extern unsigned long mips_cpu_feq;
+
+/* Time limit for wait_getc() */
+static int wait_limited, wait_seconds;
+static ulong wait_start;
+
+static void wait_limit (int seconds)
+{
+	wait_limited = 1;
+	wait_seconds = seconds;
+	wait_start = get_timer (0);
+}
+
+/* Returns the next character, or -1 when the time is over. It doesn't use
+   udelay(), because the UART has no room for more than one character. */
+static int wait_getc (void)
+{
+	ulong second = mips_cpu_feq / 2;	/* see udelay() */
+
+	for (;;) {
+		if (wait_limited && get_timer (wait_start) >= second) {
+			wait_start += second;
+			if (--wait_seconds <= 0)
+				return -1;
+		}
+		if (tstc ())
+			return getc () & 0xff;
+	}
+}
+
 int do_load_serial_bin (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 
 	DECLARE_GLOBAL_DATA_PTR;
-	ulong offset = 0;
+
+	ulong offset = CFG_LOAD_ADDR;
+	ulong limit = 0x80000000 + gd->ram_size - LOADB_RESERVED;
+	/* a file for the uboot partition always fits, wherever it is loaded */
+	ulong last = limit - CFG_BOOTLOADER_SIZE;
 	ulong addr;
-	int load_baudrate, current_baudrate;
+	ulong value;
 	int rcode = 0;
-	char *s;
 
-	/* pre-set offset from CFG_LOAD_ADDR */
-	offset = CFG_LOAD_ADDR;
-
-	/* pre-set offset from $loadaddr */
-	if ((s = getenv("loadaddr")) != NULL) {
-		offset = simple_strtoul(s, NULL, 16);
+	if (argc > 1) {
+		if (!parse_ulong (argv[1], 16, &value)
+				|| value < LOADB_MIN_ADDR || value > last) {
+			printf ("## ERROR: %s is not a possible address, nothing loaded.\n"
+				"   address: 0x%08X to 0x%08lX (hex)\n",
+				argv[1], LOADB_MIN_ADDR, last);
+			return 1;
+		}
+		offset = value;
 	}
-
-	load_baudrate = current_baudrate = gd->baudrate;
 
 	/* a failed transfer must not leave the size of an older one behind */
 	NetBootFileXferSize = 0;
+	setenv ("filesize", NULL);
 
-	if (argc >= 2) {
-		offset = simple_strtoul(argv[1], NULL, 16);
-	}
-	if (argc == 3) {
-		load_baudrate = (int)simple_strtoul(argv[2], NULL, 10);
-
-		/* default to current baudrate */
-		if (load_baudrate == 0)
-			load_baudrate = current_baudrate;
-	}
-
-	if (load_baudrate != current_baudrate) {
-		printf ("## Switch baudrate to %d bps and press ENTER ...\n",
-			load_baudrate);
-		udelay(50000);
-		gd->baudrate = load_baudrate;
-		serial_setbrg ();
-		udelay(50000);
-		for (;;) {
-			if (getc() == '\r')
-				break;
-		}
-	}
+	k_max_size = limit - offset;
+	/* nothing bigger can be written to the flash */
+	if (k_max_size > raspi_linux_size ())
+		k_max_size = raspi_linux_size ();
 
 	printf ("## Ready for binary (kermit) download "
-		"to 0x%08lX at %d bps...\n",
-		offset,
-		load_baudrate);
+		"to 0x%08lX at %d bps, max. %lu bytes\n",
+		offset, CONFIG_BAUDRATE, k_max_size);
+	printf ("## Start the transfer within %d seconds (Ctrl+C: abort) ...\n",
+		LOADB_WAIT);
 	addr = load_serial_bin (offset);
 
-	if (addr == ~0) {
-		load_addr = 0;
-		printf ("## Binary (kermit) download aborted\n");
+	if (addr == ~0 && k_error != K_TOO_BIG) {
+		if (k_error == K_NO_START)
+			printf ("\n## No transfer within %d seconds, nothing loaded\n",
+				LOADB_WAIT);
+		else
+			printf ("\n## Aborted, %s\n", k_started ?
+				"the file is not complete. Don't use the loaded data." :
+				"nothing loaded");
+		rcode = 1;
+	} else if (addr == ~0) {
+		printf ("\n\n## ERROR: FILE TOO BIG, TRANSFER ABORTED!\n"
+			"## The limit is %lu bytes (0x%lX). Don't use the loaded data.\n",
+			k_max_size, k_max_size);
 		rcode = 1;
 	} else {
 		printf ("## Start Addr      = 0x%08lX\n", addr);
 		load_addr = addr;
-	}
-
-	if (load_baudrate != current_baudrate) {
-		printf ("## Switch baudrate to %d bps and press ESC ...\n",
-			current_baudrate);
-		udelay (50000);
-		gd->baudrate = current_baudrate;
-		serial_setbrg ();
-		udelay (50000);
-		for (;;) {
-			if (getc() == 0x1B) /* ESC */
-				break;
-		}
 	}
 
 #ifdef CONFIG_AUTOSCRIPT
@@ -528,6 +566,10 @@ static ulong load_serial_bin (ulong offset)
 
 	set_kerm_bin_mode ((ulong *) offset);
 	size = k_recv ();
+	if (size < 0) {
+		k_error = size;
+		return ~0;
+	}
 
 	/*
 	 * Gather any trailing characters (for instance, the ^D which
@@ -615,6 +657,80 @@ void send_nack (int n)
 	s1_sendpacket (a_b);
 }
 
+/* Tells the sender to stop and drops everything it still sends, so that it
+   doesn't end up as input of the console. */
+static void k_abort (int n)
+{
+	static char packet[80];
+	int i, length, pos, tries;
+	char c;
+
+	for (tries = 0; tries < 3; ++tries) {
+		length = 4 + sprintf (&packet[4], "File too big, the limit is %lu bytes",
+				k_max_size);
+		packet[0] = START_CHAR;
+		packet[1] = tochar (length - 1);
+		packet[2] = tochar (n);
+		packet[3] = ERROR_TYPE;
+		packet[length] = '\0';
+		packet[length] = tochar (chk1 (&packet[1]));
+		packet[++length] = his_eol;
+		packet[++length] = '\0';
+		s1_sendpacket (packet);
+
+		/* wait until nothing has arrived for 2 seconds */
+		pos = 4;
+		for (i = 0; i < 2000; ++i) {
+			if (!tstc ()) {
+				udelay (1000);
+				continue;
+			}
+			i = 0;
+			c = getc ();
+			if (c == START_CHAR)
+				pos = 0;
+			else if (++pos == 3 && c != ACK_TYPE)
+				break;	/* it still sends packets: tell it again */
+		}
+		if (i >= 2000)
+			return;
+	}
+	/* the sender doesn't listen, only wait for the end */
+	for (i = 0; i < 2000; ++i) {
+		if (tstc ()) {
+			(void) getc ();
+			i = 0;
+		} else
+			udelay (1000);
+	}
+}
+
+/* returns 1 if the attributes of the file (type, length, value, ...) contain
+   a size that is too big */
+static int k_attr_too_big (char *p, char *end)
+{
+	int type, length;
+	ulong size;
+
+	while (end - p >= 2) {
+		type = *p++;
+		length = untochar (*p++);
+		if (length > end - p)
+			break;
+		if (type == '1') {		/* size in bytes, decimal */
+			for (size = 0; length > 0; --length, ++p) {
+				if (*p < '0' || *p > '9')
+					return 0;	/* the data is checked too */
+				size = size * 10 + (*p - '0');
+				if (size > k_max_size)
+					return 1;
+			}
+			return 0;
+		}
+		p += length;
+	}
+	return 0;
+}
 
 /* os_data_* takes an OS Open image and puts it into memory, and
    puts the boot header in an array named os_data_header
@@ -651,6 +767,10 @@ static void bin_data_char (char new_char)
 {
 	switch (os_data_state) {
 	case 0:					/* data */
+		if ((ulong) (os_data_addr - bin_start_address) >= k_max_size) {
+			k_too_big = 1;
+			break;
+		}
 		*os_data_addr++ = new_char;
 		--os_data_count;
 		break;
@@ -772,12 +892,17 @@ void handle_send_packet (int n)
 		if (bytes-- <= 0)
 			break;
 		/* handle CAPAS - the capabilities mask */
-		/* ignore what he says - I only do long packets - I don't do windows */
-		a_b[++length] = tochar (2);	/* only long packets */
+		/* ignore what he says - I do long packets and attributes, no windows */
+		a_b[++length] = tochar (CAPAS_LONGPKT | CAPAS_ATTR);
 		a_b[++length] = tochar (0);	/* no windows */
 		a_b[++length] = tochar (94);	/* large packet msb */
 		a_b[++length] = tochar (94);	/* large packet lsb */
 	} while (0);
+
+	/* He sent everything up to REPT, but no CAPAS. Ask for the attributes
+	   anyway, Tera Term then sends the file size before the data. */
+	if (length == 12)
+		a_b[++length] = tochar (CAPAS_ATTR);
 
 	a_b[0] = START_CHAR;
 	a_b[1] = tochar (length);
@@ -788,6 +913,18 @@ void handle_send_packet (int n)
 	a_b[++length] = his_eol;
 	a_b[++length] = '\0';
 	s1_sendpacket (a_b);
+}
+
+/* the next character of a packet */
+static int k_getc (void)
+{
+	int c = wait_getc ();
+
+	if (c < 0) {
+		k_timeout = 1;
+		return 0;	/* not valid in a packet */
+	}
+	return c;
 }
 
 /* k_recv receives a OS Open image file over kermit line */
@@ -801,6 +938,8 @@ static int k_recv (void)
 	int n, last_n;
 	int z = 0;
 	int len_lo, len_hi;
+	static char attr[96];
+	char *attr_ptr;
 
 	/* initialize some protocol parameters */
 	his_eol = END_CHAR;		/* default end of line character */
@@ -825,10 +964,16 @@ static int k_recv (void)
 	   B: break transmission
 	 */
 
+	k_started = 0;
+	k_timeout = 0;
+	wait_limit (LOADB_WAIT);
+
 	/* enter main loop */
 	while (!done) {
 		/* set the send packet pointer to begining of send packet parms */
 		send_ptr = send_parms;
+		attr_ptr = attr;
+		k_too_big = 0;
 
 		/* With each packet, start summing the bytes starting with the length.
 		   Save the current sequence number.
@@ -846,25 +991,26 @@ static int k_recv (void)
 		/* get a packet */
 		/* wait for the starting character or ^C */
 		for (;;) {
-			switch (getc ()) {
+			switch (k_getc ()) {
 			case START_CHAR:	/* start packet */
 				goto START;
 			case ETX_CHAR:		/* ^C waiting for packet */
-				return (0);
+				return K_ABORTED;
 			default:
-				;
+				if (k_timeout)
+					return K_NO_START;
 			}
 		}
 START:
 		/* get length of packet */
 		sum = 0;
-		new_char = getc ();
+		new_char = k_getc ();
 		if ((new_char & 0xE0) == 0)
 			goto packet_error;
 		sum += new_char & 0xff;
 		length = untochar (new_char);
 		/* get sequence number */
-		new_char = getc ();
+		new_char = k_getc ();
 		if ((new_char & 0xE0) == 0)
 			goto packet_error;
 		sum += new_char & 0xff;
@@ -891,7 +1037,7 @@ START:
 		/* END NEW CODE */
 
 		/* get packet type */
-		new_char = getc ();
+		new_char = k_getc ();
 		if ((new_char & 0xE0) == 0)
 			goto packet_error;
 		sum += new_char & 0xff;
@@ -901,19 +1047,19 @@ START:
 		if (length == -2) {
 			/* (length byte was 0, decremented twice) */
 			/* get the two length bytes */
-			new_char = getc ();
+			new_char = k_getc ();
 			if ((new_char & 0xE0) == 0)
 				goto packet_error;
 			sum += new_char & 0xff;
 			len_hi = untochar (new_char);
-			new_char = getc ();
+			new_char = k_getc ();
 			if ((new_char & 0xE0) == 0)
 				goto packet_error;
 			sum += new_char & 0xff;
 			len_lo = untochar (new_char);
 			length = len_hi * 95 + len_lo;
 			/* check header checksum */
-			new_char = getc ();
+			new_char = k_getc ();
 			if ((new_char & 0xE0) == 0)
 				goto packet_error;
 			if (new_char != tochar ((sum + ((sum >> 6) & 0x03)) & 0x3f))
@@ -923,7 +1069,7 @@ START:
 		}
 		/* bring in rest of packet */
 		while (length > 1) {
-			new_char = getc ();
+			new_char = k_getc ();
 			if ((new_char & 0xE0) == 0)
 				goto packet_error;
 			sum += new_char & 0xff;
@@ -937,26 +1083,42 @@ START:
 				/* if too much data, back off the pointer */
 				if (send_ptr >= &send_parms[SEND_DATA_SIZE])
 					--send_ptr;
+			} else if (k_state == ATTR_TYPE) {
+				if (attr_ptr < &attr[sizeof(attr)])
+					*attr_ptr++ = new_char;
 			}
 		}
 		/* get and validate checksum character */
-		new_char = getc ();
+		new_char = k_getc ();
 		if ((new_char & 0xE0) == 0)
 			goto packet_error;
 		if (new_char != tochar ((sum + ((sum >> 6) & 0x03)) & 0x3f))
 			goto packet_error;
 		/* get END_CHAR */
-		new_char = getc ();
+		new_char = k_getc ();
 		if (new_char != END_CHAR) {
 		  packet_error:
+			if (k_timeout)
+				return K_NO_START;
 			/* restore state machines */
 			k_state = k_state_saved;
 			k_data_restore ();
 			/* send a negative acknowledge packet in */
 			send_nack (n);
-		} else if (k_state == SEND_TYPE) {
+			++z;
+			continue;
+		}
+		/* started, from now on it can take as long as it wants */
+		k_started = 1;
+		wait_limited = 0;
+
+		if (k_state == SEND_TYPE) {
 			/* crack the protocol parms, build an appropriate ack packet */
 			handle_send_packet (n);
+		} else if (k_too_big || (k_state == ATTR_TYPE
+				&& k_attr_too_big (attr, attr_ptr))) {
+			k_abort (n);
+			return K_TOO_BIG;
 		} else {
 			/* send simple acknowledge packet in */
 			send_ack (n);
@@ -1020,11 +1182,14 @@ U_BOOT_CMD(
 
 #if (CONFIG_COMMANDS & CFG_CMD_LOADB)
 U_BOOT_CMD(
-	loadb, 3, 0,	do_load_serial_bin,
+	loadb, 2, 0,	do_load_serial_bin,
 	"loadb   - load binary file over serial line (kermit mode)\n",
-	"[ off ] [ baud ]\n"
-	"    - load binary file over serial line"
-	" with offset 'off' and baudrate 'baud'\n"
+	"[ address ]\n"
+	"    - load binary file over serial line\n"
+	"    - address: hex, default 80100000, possible 80001000 to 81DD0000\n"
+	"    - the transfer must start within 20 seconds\n"
+	"    - the file must fit into the linux partition of the flash, and into the\n"
+	"      RAM before the last 2 MiB, which are for U-Boot\n"
 );
 
 #endif	/* CFG_CMD_LOADB */

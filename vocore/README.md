@@ -45,6 +45,8 @@ The rest of this README is about the new U-Boot.
 - `cp.linux` and `cp.uboot` check that the size fits into the partition. With a size that
   was too big, `cp.uboot` of the original could also damage the settings and the WiFi
   calibration.
+- `loadb` stops a transfer that is bigger than the Linux partition, and aborts if no
+  transfer starts within 20 seconds. It refuses addresses that can't work.
 - `bootm` writes the data cache back before it starts a program or Linux. The original
   didn't, so a program loaded to the default address could hang at its start.
 - Kernels are unpacked from 0x81000000 instead of 0x80300000. In the original, a big
@@ -173,15 +175,42 @@ settings of the installed firmware. On a 16 MB flash module it must report
 
 ## `loadb [address]`
 
-`loadb` receives a file with Kermit. Without an address, the file goes to 80100000, which is
-right for `cp.linux`, `cp.uboot` and `bootm`.
+`loadb` receives a file with Kermit. The address is hexadecimal, from 80001000 to 81DD0000.
+Without it, the file goes to 80100000, which is right for `cp.linux`, `cp.uboot` and `bootm`.
 
-- Ctrl+C aborts it. After that, `cp.linux` and `cp.uboot` write nothing until you load a
-  file or type a size.
-- `help loadb` also lists a baud rate. Don't use it: `loadb` asks you to switch the terminal,
-  but stays at 57600. The same applies to `setenv baudrate`.
-- There is no check of the address or the size of the file. U-Boot itself is at the end of
-  the RAM and uses about 760 KB there, so a file must end below 0x81E00000.
+`loadb` waits 20 seconds for the start of the transfer. Then it aborts, and
+you can type it again. A transfer that has started has no time limit. Ctrl+C aborts
+`loadb` at any time while it waits. After an aborted transfer, `cp.linux` and `cp.uboot`
+write nothing until you load a file or type a size.
+
+Anything that isn't a possible address is refused at once, before anything is loaded.
+`setenv baudrate` doesn't change the speed, the console stays at 57600.
+
+The last 2 MiB of the RAM, from 0x81E00000, are kept free for U-Boot, which uses about
+760 KB of them. The highest address leaves room for a whole U-Boot image (192 KB) before
+that.
+
+### Size limit
+
+The biggest file that `loadb` takes is the size of the Linux partition, because
+nothing bigger can be written. It depends on the flash chip:
+
+| Flash | Limit |
+|---|---|
+| 4 MB | 3866624 bytes (0x3B0000) |
+| 8 MB | 8060928 bytes (0x7B0000) |
+| 16 MB | 16449536 bytes (0xFB0000) |
+
+`loadb` prints the limit when it starts. If the file is bigger, U-Boot tells the
+sender to stop and prints `FILE TOO BIG, TRANSFER ABORTED!`. The stored size is then
+0, so `cp.linux` and `cp.uboot` write nothing until you load another file.
+
+- Senders that transmit the file size first, such as newer Tera Term versions,
+  are stopped before the data. All others are stopped when the limit is reached.
+- The file must also fit between the address and 0x81E00000. From 80100000 this is
+  always the case, a higher address can have a lower limit.
+- If Tera Term stays at 0 bytes, the packet with the file size was damaged. Cancel
+  in Tera Term, press Ctrl+C and start again.
 
 ## Boot delay
 
